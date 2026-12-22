@@ -147,7 +147,8 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
     if (files.isEmpty) return;
 
     for (final file in files) {
-      final sizeBytes = file.lengthSync() ?? await file.length() ?? 0;
+      final bytes = await file.readAsBytes();
+      final sizeBytes = file.lengthSync() ?? await file.length() ?? bytes.length;
       final doc = AttachedDocument(
         id: 'upload-${DateTime.now().microsecondsSinceEpoch}-${file.name}',
         fileName: file.name,
@@ -157,6 +158,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
         uploadedAt: DateTime.now(),
         uploadState: UploadState.requestingUrl,
         progress: 0.2,
+        bytes: bytes,
       );
       setState(() => _pendingAttachments.add(doc));
       unawaited(_simulatePresignedUpload(doc));

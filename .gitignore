@@ -46,3 +46,10 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Go backend (server/)
+server/.env
+server/uploads/
+server/*.exe
+server/api
+

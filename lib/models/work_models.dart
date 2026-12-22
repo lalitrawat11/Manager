@@ -85,12 +85,14 @@ enum UploadState {
 
 class TeamMember {
   const TeamMember({
+    this.employeeId,
     required this.name,
     required this.initials,
     required this.role,
     required this.orgRole,
   });
 
+  final String? employeeId;
   final String name;
   final String initials;
   final String role;
@@ -98,13 +100,16 @@ class TeamMember {
 
   @override
   bool operator ==(Object other) =>
-      other is TeamMember && other.name == name;
+      other is TeamMember &&
+      ((employeeId != null && other.employeeId != null)
+          ? employeeId == other.employeeId
+          : other.name == name);
 
   @override
-  int get hashCode => name.hashCode;
+  int get hashCode => (employeeId ?? name).hashCode;
 }
 
-const List<TeamMember> kWorkspaceMembers = [
+const List<TeamMember> kDefaultMockMembers = [
   TeamMember(
       name: 'Lalit Rawat',
       initials: 'LR',
@@ -141,6 +146,10 @@ const List<TeamMember> kWorkspaceMembers = [
       role: 'Systems Engineer',
       orgRole: OrgRole.employee),
 ];
+
+/// Active workspace members list — populated from `/api/v1/employees` when
+/// connected to the Go backend, or from [kDefaultMockMembers] in offline demo.
+List<TeamMember> kWorkspaceMembers = List<TeamMember>.from(kDefaultMockMembers);
 
 class ProjectItem {
   ProjectItem({
@@ -280,7 +289,7 @@ class WorkTask {
   String? siteName;
   final String title;
   final String description;
-  final String assignee;
+  String assignee;
   TaskStatus status;
   TaskPriority priority;
   int elapsedMinutes;

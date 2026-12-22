@@ -29,6 +29,8 @@ class ProjectsListView extends StatefulWidget {
     required String description,
     required ProjectStatus status,
     required List<TeamMember> members,
+    DateTime? startDate,
+    DateTime? endDate,
   }) onCreateProject;
 
   @override
@@ -50,6 +52,9 @@ class _ProjectsListViewState extends State<ProjectsListView> {
     final nameCtrl = TextEditingController();
     final descCtrl = TextEditingController();
     var status = ProjectStatus.active;
+    DateTime? startDate;
+    DateTime? endDate;
+    String? validationError;
     final selectedMembers = <TeamMember>{kWorkspaceMembers.first};
 
     final ok = await showDialog<bool>(
@@ -114,6 +119,63 @@ class _ProjectsListViewState extends State<ProjectsListView> {
                       if (v != null) setDialogState(() => status = v);
                     },
                   ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            final d = await showDatePicker(
+                              context: ctx,
+                              initialDate: startDate ?? DateTime.now(),
+                              firstDate: DateTime(2020),
+                              lastDate: DateTime(2035),
+                            );
+                            if (d != null) setDialogState(() => startDate = d);
+                          },
+                          icon: const Icon(Icons.calendar_today_outlined,
+                              size: 15),
+                          label: Text(
+                            startDate == null
+                                ? 'Start Date'
+                                : formatDateWithYear(startDate!),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            final d = await showDatePicker(
+                              context: ctx,
+                              initialDate:
+                                  endDate ?? startDate ?? DateTime.now(),
+                              firstDate: startDate ?? DateTime(2020),
+                              lastDate: DateTime(2035),
+                            );
+                            if (d != null) setDialogState(() => endDate = d);
+                          },
+                          icon: const Icon(Icons.event_outlined, size: 15),
+                          label: Text(
+                            endDate == null
+                                ? 'End Date'
+                                : formatDateWithYear(endDate!),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (validationError != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      validationError!,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.alertRed,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 14),
                   const Text(
                     'Assign Team Members',
@@ -157,6 +219,15 @@ class _ProjectsListViewState extends State<ProjectsListView> {
               onPressed: () {
                 if (codeCtrl.text.trim().isEmpty ||
                     nameCtrl.text.trim().isEmpty) {
+                  setDialogState(() => validationError =
+                      'Both Project Code and Project Name are required.');
+                  return;
+                }
+                if (startDate != null &&
+                    endDate != null &&
+                    endDate!.isBefore(startDate!)) {
+                  setDialogState(() =>
+                      validationError = 'End date must be on or after start date.');
                   return;
                 }
                 Navigator.of(ctx).pop(true);
@@ -175,6 +246,8 @@ class _ProjectsListViewState extends State<ProjectsListView> {
         description: descCtrl.text.trim(),
         status: status,
         members: selectedMembers.toList(),
+        startDate: startDate,
+        endDate: endDate,
       );
     }
     codeCtrl.dispose();
@@ -516,6 +589,9 @@ class ProjectDetailPage extends StatefulWidget {
     required TaskPriority priority,
     required TaskStatus status,
     String? siteId,
+    String? parentTaskId,
+    DateTime? startDate,
+    DateTime? dueDate,
   }) onCreateTaskInProject;
   final VoidCallback onCreateSiteInProject;
   final ValueChanged<TeamMember> onToggleProjectMember;

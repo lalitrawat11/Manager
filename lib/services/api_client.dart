@@ -264,6 +264,19 @@ class ApiClient {
     return _decodeResponse(res) as Map<String, dynamic>;
   }
 
+  Future<void> toggleTaskAssignee({
+    required String taskId,
+    required String employeeId,
+    bool remove = false,
+  }) async {
+    final res = await _http.post(
+      _uri('/tasks/$taskId/assignments'),
+      headers: _headers(),
+      body: jsonEncode({'employee_id': employeeId, 'remove': remove}),
+    );
+    _decodeResponse(res);
+  }
+
   Future<int> updateTaskTime({
     required String taskId,
     int? addMinutes,
