@@ -1,0 +1,1453 @@
+import 'package:material_ui/material_ui.dart';
+import '../models/work_models.dart';
+import '../theme/app_theme.dart';
+import 'avatar_stack.dart';
+import 'tasks_table_panel.dart';
+
+/// Shared helper to open the "Create Site" dialog.
+/// Enforces ONLY `Site Name` and `Date & Time` as mandatory; all other fields optional.
+Future<void> showCreateSiteDialog({
+  required BuildContext context,
+  required List<ProjectItem> projects,
+  String? lockedProjectId,
+  required void Function({
+    required String projectId,
+    required String name,
+    required DateTime scheduledAt,
+    String? code,
+    String? address,
+    String? clientName,
+    String? contactInfo,
+    TeamMember? inCharge,
+    required List<TeamMember> assignedPeople,
+  }) onCreateSite,
+}) async {
+  if (projects.isEmpty) return;
+  final nameCtrl = TextEditingController();
+  final codeCtrl = TextEditingController();
+  final addressCtrl = TextEditingController();
+  final clientCtrl = TextEditingController();
+  final contactCtrl = TextEditingController();
+
+  var selectedProjectId = lockedProjectId ?? projects.first.id;
+  var scheduledAt = DateTime.now();
+  TeamMember? inCharge;
+  final assigned = <TeamMember>{};
+
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setDialogState) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(1)),
+        title: const Text('Add Project Site'),
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'REQUIRED',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary,
+                    letterSpacing: 0.5,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedProjectId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Project *'),
+                  items: projects
+                      .map((p) => DropdownMenuItem(
+                            value: p.id,
+                            child: Text('${p.code} · ${p.name}',
+                                overflow: TextOverflow.ellipsis),
+                          ))
+                      .toList(),
+                  onChanged: lockedProjectId != null
+                      ? null
+                      : (v) {
+                          if (v != null) {
+                            setDialogState(() => selectedProjectId = v);
+                          }
+                        },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: nameCtrl,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Site Name *',
+                    hintText: 'e.g. Noida Sector 62 Plant A',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          final pickedDate = await showDatePicker(
+                            context: ctx,
+                            initialDate: scheduledAt,
+                            firstDate: DateTime(2024),
+                            lastDate: DateTime(2032),
+                          );
+                          if (pickedDate == null) return;
+                          setDialogState(() {
+                            scheduledAt = DateTime(
+                              pickedDate.year,
+                              pickedDate.month,
+                              pickedDate.day,
+                              scheduledAt.hour,
+                              scheduledAt.minute,
+                            );
+                          });
+                        },
+                        icon: const Icon(Icons.calendar_today_outlined,
+                            size: 16),
+                        label: Text(formatDateWithYear(scheduledAt)),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          final pickedTime = await showTimePicker(
+                            context: ctx,
+                            initialTime: TimeOfDay.fromDateTime(scheduledAt),
+                          );
+                          if (pickedTime == null) return;
+                          setDialogState(() {
+                            scheduledAt = DateTime(
+                              scheduledAt.year,
+                              scheduledAt.month,
+                              scheduledAt.day,
+                              pickedTime.hour,
+                              pickedTime.minute,
+                            );
+                          });
+                        },
+                        icon: const Icon(Icons.access_time_rounded, size: 16),
+                        label: Text(formatTimeHm(scheduledAt)),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                const Text(
+                  'OPTIONAL DETAILS',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textMuted,
+                    letterSpacing: 0.5,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    SizedBox(
+                      width: 140,
+                      child: TextField(
+                        controller: codeCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Site Code',
+                          hintText: 'SITE-01',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: clientCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Client Name',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: addressCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Address / Location',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: contactCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Site Contact',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: DropdownButtonFormField<TeamMember?>(
+                        initialValue: inCharge,
+                        isExpanded: true,
+                        decoration:
+                            const InputDecoration(labelText: 'Site In-charge'),
+                        items: [
+                          const DropdownMenuItem<TeamMember?>(
+                            value: null,
+                            child: Text('None'),
+                          ),
+                          ...kWorkspaceMembers.map((m) => DropdownMenuItem(
+                                value: m,
+                                child: Text(m.name,
+                                    overflow: TextOverflow.ellipsis),
+                              )),
+                        ],
+                        onChanged: (v) => setDialogState(() => inCharge = v),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Assign People to Site (Anyone in org)',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: kWorkspaceMembers.map((m) {
+                    final selected = assigned.contains(m);
+                    return FilterChip(
+                      label: Text(m.name),
+                      selected: selected,
+                      onSelected: (v) {
+                        setDialogState(() {
+                          if (v) {
+                            assigned.add(m);
+                          } else {
+                            assigned.remove(m);
+                          }
+                        });
+                      },
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (nameCtrl.text.trim().isEmpty) return;
+              Navigator.of(ctx).pop(true);
+            },
+            child: const Text('Create Site'),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  if (ok == true) {
+    String? opt(TextEditingController c) =>
+        c.text.trim().isEmpty ? null : c.text.trim();
+    onCreateSite(
+      projectId: selectedProjectId,
+      name: nameCtrl.text.trim(),
+      scheduledAt: scheduledAt,
+      code: opt(codeCtrl),
+      address: opt(addressCtrl),
+      clientName: opt(clientCtrl),
+      contactInfo: opt(contactCtrl),
+      inCharge: inCharge,
+      assignedPeople: assigned.toList(),
+    );
+  }
+
+  nameCtrl.dispose();
+  codeCtrl.dispose();
+  addressCtrl.dispose();
+  clientCtrl.dispose();
+  contactCtrl.dispose();
+}
+
+/// Sites List View showing all accessible Project Sites.
+class SitesListView extends StatefulWidget {
+  const SitesListView({
+    super.key,
+    required this.sites,
+    required this.projects,
+    required this.tasks,
+    required this.currentRole,
+    required this.onOpenSite,
+    required this.onCreateSite,
+  });
+
+  final List<ProjectSite> sites;
+  final List<ProjectItem> projects;
+  final List<WorkTask> tasks;
+  final OrgRole currentRole;
+  final ValueChanged<ProjectSite> onOpenSite;
+  final void Function({
+    required String projectId,
+    required String name,
+    required DateTime scheduledAt,
+    String? code,
+    String? address,
+    String? clientName,
+    String? contactInfo,
+    TeamMember? inCharge,
+    required List<TeamMember> assignedPeople,
+  }) onCreateSite;
+
+  @override
+  State<SitesListView> createState() => _SitesListViewState();
+}
+
+class _SitesListViewState extends State<SitesListView> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _search = '';
+  String _projectFilter = 'ALL';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _search.trim().toLowerCase();
+    final filtered = widget.sites.where((s) {
+      if (_projectFilter != 'ALL' && s.projectCode != _projectFilter) {
+        return false;
+      }
+      if (q.isEmpty) return true;
+      return s.name.toLowerCase().contains(q) ||
+          s.projectName.toLowerCase().contains(q) ||
+          (s.address?.toLowerCase().contains(q) ?? false) ||
+          (s.clientName?.toLowerCase().contains(q) ?? false);
+    }).toList();
+
+    final canManage = widget.currentRole.canManageProjectsAndSites;
+    final projectCodes = [
+      'ALL',
+      ...widget.projects.map((p) => p.code),
+    ];
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SizedBox(
+              width: 240,
+              child: TextField(
+                controller: _searchCtrl,
+                onChanged: (v) => setState(() => _search = v),
+                decoration: InputDecoration(
+                  hintText: 'Search site, address, client...',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                  suffixIcon: _search.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.close, size: 16),
+                          onPressed: () {
+                            _searchCtrl.clear();
+                            setState(() => _search = '');
+                          },
+                        )
+                      : null,
+                ),
+              ),
+            ),
+            SizedBox(
+              width: 148,
+              child: DropdownButtonFormField<String>(
+                initialValue: projectCodes.contains(_projectFilter)
+                    ? _projectFilter
+                    : 'ALL',
+                isDense: true,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  contentPadding:
+                      EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                ),
+                items: projectCodes
+                    .map((c) => DropdownMenuItem(
+                          value: c,
+                          child: Text(c == 'ALL' ? 'All Projects' : c),
+                        ))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setState(() => _projectFilter = v);
+                },
+              ),
+            ),
+            Text(
+              '${filtered.length} sites',
+              style: AppTypography.tabular(
+                const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+              ),
+            ),
+            if (canManage)
+              FilledButton.icon(
+                onPressed: () => showCreateSiteDialog(
+                  context: context,
+                  projects: widget.projects,
+                  onCreateSite: widget.onCreateSite,
+                ),
+                icon: const Icon(Icons.add_location_alt_outlined, size: 17),
+                label: const Text('New Site'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Expanded(
+          child: filtered.isEmpty
+              ? const Center(
+                  child: Text(
+                    'No project sites found.',
+                    style: TextStyle(color: AppColors.textSecondary),
+                  ),
+                )
+              : ListView.separated(
+                  itemCount: filtered.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) {
+                    final site = filtered[index];
+                    final siteTasks = widget.tasks
+                        .where((t) => t.siteId == site.id)
+                        .toList();
+
+                    return Material(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(1),
+                      child: InkWell(
+                        onTap: () => widget.onOpenSite(site),
+                        borderRadius: BorderRadius.circular(1),
+                        hoverColor: AppColors.rowHover,
+                        child: Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(1),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: AppColors.primarySoft,
+                                  borderRadius: BorderRadius.circular(1),
+                                ),
+                                child: const Icon(Icons.location_on_outlined,
+                                    color: AppColors.primary, size: 22),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 4,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        Text(
+                                          site.name,
+                                          style: const TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.textPrimary,
+                                          ),
+                                        ),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 6, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.primarySoft,
+                                            borderRadius:
+                                                BorderRadius.circular(1),
+                                          ),
+                                          child: Text(
+                                            site.projectCode,
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppColors.primary,
+                                            ),
+                                          ),
+                                        ),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 6, vertical: 2),
+                                          decoration: BoxDecoration(
+                                            color: site.status.bgColor,
+                                            borderRadius:
+                                                BorderRadius.circular(1),
+                                          ),
+                                          child: Text(
+                                            site.status.label.toUpperCase(),
+                                            style: TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: site.status.fgColor,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '${formatFullDateTime(site.scheduledAt)}${site.address != null ? ' · ${site.address}' : ''}${site.clientName != null ? ' · ${site.clientName}' : ''}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTypography.tabular(
+                                        const TextStyle(
+                                          fontSize: 12.5,
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    '${siteTasks.length} site tasks',
+                                    style: AppTypography.tabular(
+                                      const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.primary,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (site.assignedPeople.isNotEmpty) ...[
+                                        AvatarStack(
+                                          members: site.assignedPeople,
+                                          maxVisible: 5,
+                                          radius: 10.5,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          '· ${site.visits.length} visits',
+                                          style: AppTypography.tabular(
+                                            const TextStyle(
+                                              fontSize: 11.5,
+                                              color: AppColors.textMuted,
+                                            ),
+                                          ),
+                                        ),
+                                      ] else
+                                        Text(
+                                          '${site.visits.length} visits',
+                                          style: AppTypography.tabular(
+                                            const TextStyle(
+                                              fontSize: 11.5,
+                                              color: AppColors.textMuted,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(width: 6),
+                              const Icon(Icons.chevron_right_rounded,
+                                  color: AppColors.textMuted),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Full dedicated Site Detail Page:
+/// - Site details (Name, Date-Time, Project link, optional Client/Address/Contact/In-charge)
+/// - People Assigned to Site (Admin/Manager can assign anyone in the org)
+/// - Site Visits log (supports multiple visits per site + "+ Log Visit")
+/// - Site Tasks ONLY (strictly filtered to tasks assigned to this site)
+class SiteDetailPage extends StatefulWidget {
+  const SiteDetailPage({
+    super.key,
+    required this.site,
+    required this.siteTasks,
+    required this.currentRole,
+    required this.onBack,
+    required this.onOpenProject,
+    required this.onOpenTask,
+    required this.onUpdateTaskStatus,
+    required this.onToggleSiteMember,
+    required this.onAddVisit,
+    required this.onCreateSiteTask,
+    this.backLabel = 'Sites',
+  });
+
+  final ProjectSite site;
+  final List<WorkTask> siteTasks;
+  final OrgRole currentRole;
+  final VoidCallback onBack;
+  final VoidCallback onOpenProject;
+  final ValueChanged<WorkTask> onOpenTask;
+  final void Function(WorkTask task, TaskStatus newStatus) onUpdateTaskStatus;
+  final ValueChanged<TeamMember> onToggleSiteMember;
+  final void Function({
+    required DateTime visitedAt,
+    required String purpose,
+    String? notes,
+    required List<TeamMember> visitors,
+  }) onAddVisit;
+  final void Function({
+    required String title,
+    required String assignee,
+    required TaskPriority priority,
+  }) onCreateSiteTask;
+  final String backLabel;
+
+  @override
+  State<SiteDetailPage> createState() => _SiteDetailPageState();
+}
+
+class _SiteDetailPageState extends State<SiteDetailPage> {
+  Future<void> _showLogVisitDialog() async {
+    final purposeCtrl = TextEditingController();
+    final notesCtrl = TextEditingController();
+    var visitedAt = DateTime.now();
+    final visitors = <TeamMember>{
+      ...widget.site.assignedPeople.take(2),
+    };
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(1)),
+          title: const Text('Log Site Visit'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: purposeCtrl,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Visit Purpose *',
+                      hintText: 'e.g. Sensor calibration & gateway check',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            final d = await showDatePicker(
+                              context: ctx,
+                              initialDate: visitedAt,
+                              firstDate: DateTime(2024),
+                              lastDate: DateTime(2032),
+                            );
+                            if (d == null) return;
+                            setDialogState(() {
+                              visitedAt = DateTime(d.year, d.month, d.day,
+                                  visitedAt.hour, visitedAt.minute);
+                            });
+                          },
+                          icon: const Icon(Icons.calendar_today_outlined,
+                              size: 16),
+                          label: Text(formatDateWithYear(visitedAt)),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            final t = await showTimePicker(
+                              context: ctx,
+                              initialTime: TimeOfDay.fromDateTime(visitedAt),
+                            );
+                            if (t == null) return;
+                            setDialogState(() {
+                              visitedAt = DateTime(
+                                  visitedAt.year,
+                                  visitedAt.month,
+                                  visitedAt.day,
+                                  t.hour,
+                                  t.minute);
+                            });
+                          },
+                          icon:
+                              const Icon(Icons.access_time_rounded, size: 16),
+                          label: Text(formatTimeHm(visitedAt)),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: notesCtrl,
+                    maxLines: 3,
+                    decoration: const InputDecoration(
+                      labelText: 'Notes / Observations (Optional)',
+                      hintText: 'Findings, pending items, client sign-off...',
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Who Visited',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: kWorkspaceMembers.map((m) {
+                      final selected = visitors.contains(m);
+                      return FilterChip(
+                        label: Text(m.name),
+                        selected: selected,
+                        onSelected: (v) {
+                          setDialogState(() {
+                            if (v) {
+                              visitors.add(m);
+                            } else {
+                              visitors.remove(m);
+                            }
+                          });
+                        },
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (purposeCtrl.text.trim().isEmpty) return;
+                Navigator.of(ctx).pop(true);
+              },
+              child: const Text('Save Visit'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (ok == true) {
+      widget.onAddVisit(
+        visitedAt: visitedAt,
+        purpose: purposeCtrl.text.trim(),
+        notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim(),
+        visitors: visitors.toList(),
+      );
+    }
+    purposeCtrl.dispose();
+    notesCtrl.dispose();
+  }
+
+  Future<void> _showCreateSiteTaskDialog() async {
+    final titleCtrl = TextEditingController();
+    var assignee = (widget.site.assignedPeople.isNotEmpty
+            ? widget.site.assignedPeople.first
+            : kWorkspaceMembers.first)
+        .name;
+    var priority = TaskPriority.medium;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(1)),
+          title: Text('New Task for ${widget.site.name}'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: titleCtrl,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Task Title *',
+                    hintText: 'e.g. Verify surge protector installation',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: assignee,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Assignee (Any org member)',
+                  ),
+                  items: kWorkspaceMembers
+                      .map((m) => DropdownMenuItem(
+                            value: m.name,
+                            child: Text('${m.name} (${m.orgRole.label})',
+                                overflow: TextOverflow.ellipsis),
+                          ))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setDialogState(() => assignee = v);
+                  },
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<TaskPriority>(
+                  initialValue: priority,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Priority'),
+                  items: TaskPriority.values
+                      .map((p) =>
+                          DropdownMenuItem(value: p, child: Text(p.label)))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setDialogState(() => priority = v);
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (titleCtrl.text.trim().isEmpty) return;
+                Navigator.of(ctx).pop(true);
+              },
+              child: const Text('Create Site Task'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (ok == true) {
+      widget.onCreateSiteTask(
+        title: titleCtrl.text.trim(),
+        assignee: assignee,
+        priority: priority,
+      );
+    }
+    titleCtrl.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final site = widget.site;
+    final canManage = widget.currentRole.canManageProjectsAndSites;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 900;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Breadcrumb bar
+            Container(
+              color: AppColors.surface,
+              padding: EdgeInsets.symmetric(
+                  horizontal: isWide ? 24 : 14, vertical: 10),
+              child: Row(
+                children: [
+                  TextButton.icon(
+                    onPressed: widget.onBack,
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.textSecondary,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 6),
+                    ),
+                    icon: const Icon(Icons.arrow_back_rounded, size: 17),
+                    label: Text(widget.backLabel),
+                  ),
+                  const Text(' / ',
+                      style: TextStyle(color: AppColors.textMuted)),
+                  InkWell(
+                    onTap: widget.onOpenProject,
+                    child: Text(
+                      site.projectCode,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ),
+                  const Text(' / ',
+                      style: TextStyle(color: AppColors.textMuted)),
+                  Expanded(
+                    child: Text(
+                      site.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(),
+
+            Expanded(
+              child: isWide
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.all(24),
+                            child: _buildMainColumn(site),
+                          ),
+                        ),
+                        const VerticalDivider(width: 1),
+                        SizedBox(
+                          width: 330,
+                          child: Container(
+                            color: AppColors.surface,
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.all(20),
+                              child: _buildSiteSidebar(site, canManage),
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  : SingleChildScrollView(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(1),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: _buildSiteSidebar(site, canManage),
+                          ),
+                          const SizedBox(height: 16),
+                          _buildMainColumn(site),
+                        ],
+                      ),
+                    ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildMainColumn(ProjectSite site) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // 1. Site Tasks Only
+        Container(
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(1),
+            border: Border.all(color: AppColors.border),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Site Tasks Only (${widget.siteTasks.length})',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    FilledButton.icon(
+                      onPressed: _showCreateSiteTaskDialog,
+                      icon: const Icon(Icons.add, size: 16),
+                      label: const Text('Add Site Task'),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(),
+              if (widget.siteTasks.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: Text(
+                    'No tasks assigned to this site yet.',
+                    style: TextStyle(color: AppColors.textSecondary),
+                  ),
+                )
+              else
+                ...widget.siteTasks.map(
+                  (task) => Column(
+                    children: [
+                      InkWell(
+                        onTap: () => widget.onOpenTask(task),
+                        hoverColor: AppColors.rowHover,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 12),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 74,
+                                child: Text(
+                                  task.code,
+                                  style: AppTypography.tabular(
+                                    const TextStyle(
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: Text(
+                                  task.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              PopupMenuButton<TaskStatus>(
+                                onSelected: (s) =>
+                                    widget.onUpdateTaskStatus(task, s),
+                                itemBuilder: (_) => TaskStatus.values
+                                    .map((s) => PopupMenuItem(
+                                          value: s,
+                                          child: JiraStatusLozenge(status: s),
+                                        ))
+                                    .toList(),
+                                child: JiraStatusLozenge(
+                                  status: task.status,
+                                  showCaret: true,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (task != widget.siteTasks.last) const Divider(),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+
+        // 2. Site Visits Log (Multiple visits per site)
+        Container(
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(1),
+            border: Border.all(color: AppColors.border),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Site Visits (${site.visits.length})',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _showLogVisitDialog,
+                      icon: const Icon(Icons.add_rounded, size: 16),
+                      label: const Text('Log Visit'),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(),
+              if (site.visits.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: Text(
+                    'No site visits recorded yet. Click "Log Visit" to record one.',
+                    style: TextStyle(color: AppColors.textSecondary),
+                  ),
+                )
+              else
+                ...site.visits.map(
+                  (visit) => Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.event_available_outlined,
+                                    size: 16, color: AppColors.primary),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    visit.purpose,
+                                    style: const TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  formatFullDateTime(visit.visitedAt),
+                                  style: AppTypography.tabular(
+                                    const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.textMuted,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (visit.notes != null) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                visit.notes!,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.textSecondary,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: visit.visitors
+                                  .map(
+                                    (v) => Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 7, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primarySoft,
+                                        borderRadius: BorderRadius.circular(1),
+                                      ),
+                                      child: Text(
+                                        v.name,
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.primary,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (visit != site.visits.last) const Divider(),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSiteSidebar(ProjectSite site, bool canManage) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'SITE DETAILS',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textMuted,
+            letterSpacing: 0.6,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          site.name,
+          style: const TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 12),
+        _SiteInfoRow(
+          label: 'Date & Time',
+          value: formatFullDateTime(site.scheduledAt),
+          tabular: true,
+        ),
+        _SiteInfoRow(
+          label: 'Project',
+          value: '${site.projectCode} · ${site.projectName}',
+          onTap: widget.onOpenProject,
+        ),
+        _SiteInfoRow(label: 'Status', value: site.status.label),
+        if (site.code != null) _SiteInfoRow(label: 'Site Code', value: site.code!),
+        if (site.address != null)
+          _SiteInfoRow(label: 'Address', value: site.address!),
+        if (site.clientName != null)
+          _SiteInfoRow(label: 'Client', value: site.clientName!),
+        if (site.contactInfo != null)
+          _SiteInfoRow(label: 'Contact', value: site.contactInfo!),
+        if (site.inCharge != null)
+          _SiteInfoRow(label: 'In-charge', value: site.inCharge!.name),
+        const SizedBox(height: 14),
+        const Divider(),
+        const SizedBox(height: 14),
+
+        // People Assigned to Site (Admin / Manager only can manage)
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'ASSIGNED PEOPLE (${site.assignedPeople.length})',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textMuted,
+                  letterSpacing: 0.6,
+                ),
+              ),
+            ),
+            if (canManage)
+              PopupMenuButton<TeamMember>(
+                tooltip: 'Assign or remove people on site',
+                onSelected: widget.onToggleSiteMember,
+                itemBuilder: (_) => kWorkspaceMembers.map((m) {
+                  final assigned = site.assignedPeople.contains(m);
+                  return PopupMenuItem<TeamMember>(
+                    value: m,
+                    height: 38,
+                    child: Row(
+                      children: [
+                        Icon(
+                          assigned
+                              ? Icons.check_box_rounded
+                              : Icons.check_box_outline_blank_rounded,
+                          size: 18,
+                          color: assigned
+                              ? AppColors.primary
+                              : AppColors.textMuted,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '${m.name} (${m.orgRole.label})',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.person_add_alt_1_outlined,
+                          size: 15, color: AppColors.primary),
+                      SizedBox(width: 4),
+                      Text(
+                        'Assign',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (site.assignedPeople.isEmpty)
+          const Text(
+            'No people assigned yet.',
+            style: TextStyle(fontSize: 13, color: AppColors.textMuted),
+          )
+        else
+          ...site.assignedPeople.map(
+            (m) => Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 14,
+                    backgroundColor: AppColors.primarySoft,
+                    child: Text(
+                      m.initials,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          m.name,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        Text(
+                          '${m.role} · ${m.orgRole.label}',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _SiteInfoRow extends StatelessWidget {
+  const _SiteInfoRow({
+    required this.label,
+    required this.value,
+    this.tabular = false,
+    this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final bool tabular;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(
+      fontSize: 12.5,
+      fontWeight: FontWeight.w600,
+      color: onTap != null ? AppColors.primary : AppColors.textPrimary,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 84,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+          Expanded(
+            child: InkWell(
+              onTap: onTap,
+              child: Text(
+                value,
+                style: tabular ? AppTypography.tabular(style) : style,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
