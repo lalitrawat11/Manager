@@ -50,6 +50,9 @@ class TasksTablePanel extends StatefulWidget {
     required TaskPriority priority,
     required TaskStatus status,
     String? siteId,
+    String? parentTaskId,
+    DateTime? startDate,
+    DateTime? dueDate,
   }) onCreateTask;
   final String? lockedProjectCode;
   final String? projectFilter;
@@ -282,6 +285,9 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
     final titleCtrl = TextEditingController();
     var project = widget.lockedProjectCode ?? widget.projects.first.code;
     String? selectedSiteId;
+    String? selectedParentTaskId;
+    DateTime? startDate;
+    DateTime? dueDate = DateTime.now().add(const Duration(days: 3));
     var assignee = kWorkspaceMembers.first.name;
     var priority = TaskPriority.medium;
     var status = initialStatus;
@@ -401,7 +407,12 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: DropdownButtonFormField<String>(
-                          initialValue: assignee,
+                          initialValue: kWorkspaceMembers
+                                  .any((m) => m.name == assignee)
+                              ? assignee
+                              : (kWorkspaceMembers.isNotEmpty
+                                  ? kWorkspaceMembers.first.name
+                                  : assignee),
                           isExpanded: true,
                           decoration:
                               const InputDecoration(labelText: 'Assignee'),
@@ -417,6 +428,79 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            final d = await showDatePicker(
+                              context: ctx,
+                              initialDate: startDate ?? DateTime.now(),
+                              firstDate: DateTime(2020),
+                              lastDate: DateTime(2035),
+                            );
+                            if (d != null) setDialogState(() => startDate = d);
+                          },
+                          icon: const Icon(Icons.calendar_today_outlined,
+                              size: 15),
+                          label: Text(
+                            startDate == null
+                                ? 'Start Date'
+                                : formatDateWithYear(startDate!),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            final d = await showDatePicker(
+                              context: ctx,
+                              initialDate: dueDate ?? DateTime.now(),
+                              firstDate: startDate ?? DateTime(2020),
+                              lastDate: DateTime(2035),
+                            );
+                            if (d != null) setDialogState(() => dueDate = d);
+                          },
+                          icon: const Icon(Icons.event_outlined, size: 15),
+                          label: Text(
+                            dueDate == null
+                                ? 'Due Date (ETA)'
+                                : formatDateWithYear(dueDate!),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  DropdownButtonFormField<String?>(
+                    initialValue: selectedParentTaskId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Parent Task (Optional — for subtasks)',
+                    ),
+                    items: [
+                      const DropdownMenuItem<String?>(
+                        value: null,
+                        child: Text('None (Top-level task)'),
+                      ),
+                      ...widget.tasks
+                          .where((t) => t.projectCode == project)
+                          .take(30)
+                          .map(
+                            (t) => DropdownMenuItem<String?>(
+                              value: t.id,
+                              child: Text(
+                                '${t.code} · ${t.title}',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                    ],
+                    onChanged: (v) =>
+                        setDialogState(() => selectedParentTaskId = v),
                   ),
                 ],
               ),
@@ -447,6 +531,9 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
         priority: priority,
         status: status,
         siteId: selectedSiteId,
+        parentTaskId: selectedParentTaskId,
+        startDate: startDate,
+        dueDate: dueDate,
       );
     }
     titleCtrl.dispose();

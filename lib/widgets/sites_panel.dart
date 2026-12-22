@@ -16,6 +16,12 @@ Future<void> showCreateSiteDialog({
     required DateTime scheduledAt,
     String? code,
     String? address,
+    String? city,
+    String? state,
+    String? postalCode,
+    String? country,
+    double? latitude,
+    double? longitude,
     String? clientName,
     String? contactInfo,
     TeamMember? inCharge,
@@ -26,6 +32,12 @@ Future<void> showCreateSiteDialog({
   final nameCtrl = TextEditingController();
   final codeCtrl = TextEditingController();
   final addressCtrl = TextEditingController();
+  final cityCtrl = TextEditingController();
+  final stateCtrl = TextEditingController();
+  final postalCtrl = TextEditingController();
+  final countryCtrl = TextEditingController();
+  final latCtrl = TextEditingController();
+  final lngCtrl = TextEditingController();
   final clientCtrl = TextEditingController();
   final contactCtrl = TextEditingController();
 
@@ -184,6 +196,71 @@ Future<void> showCreateSiteDialog({
                   children: [
                     Expanded(
                       child: TextField(
+                        controller: cityCtrl,
+                        decoration: const InputDecoration(labelText: 'City'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: stateCtrl,
+                        decoration: const InputDecoration(labelText: 'State'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: postalCtrl,
+                        decoration:
+                            const InputDecoration(labelText: 'Postal Code'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: countryCtrl,
+                        decoration: const InputDecoration(labelText: 'Country'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: latCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true, signed: true),
+                        decoration: const InputDecoration(
+                          labelText: 'Latitude',
+                          hintText: 'e.g. 28.6139',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: lngCtrl,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true, signed: true),
+                        decoration: const InputDecoration(
+                          labelText: 'Longitude',
+                          hintText: 'e.g. 77.2090',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
                         controller: contactCtrl,
                         decoration: const InputDecoration(
                           labelText: 'Site Contact',
@@ -273,6 +350,12 @@ Future<void> showCreateSiteDialog({
       scheduledAt: scheduledAt,
       code: opt(codeCtrl),
       address: opt(addressCtrl),
+      city: opt(cityCtrl),
+      state: opt(stateCtrl),
+      postalCode: opt(postalCtrl),
+      country: opt(countryCtrl),
+      latitude: double.tryParse(latCtrl.text.trim()),
+      longitude: double.tryParse(lngCtrl.text.trim()),
       clientName: opt(clientCtrl),
       contactInfo: opt(contactCtrl),
       inCharge: inCharge,
@@ -283,6 +366,12 @@ Future<void> showCreateSiteDialog({
   nameCtrl.dispose();
   codeCtrl.dispose();
   addressCtrl.dispose();
+  cityCtrl.dispose();
+  stateCtrl.dispose();
+  postalCtrl.dispose();
+  countryCtrl.dispose();
+  latCtrl.dispose();
+  lngCtrl.dispose();
   clientCtrl.dispose();
   contactCtrl.dispose();
 }
@@ -310,6 +399,12 @@ class SitesListView extends StatefulWidget {
     required DateTime scheduledAt,
     String? code,
     String? address,
+    String? city,
+    String? state,
+    String? postalCode,
+    String? country,
+    double? latitude,
+    double? longitude,
     String? clientName,
     String? contactInfo,
     TeamMember? inCharge,

@@ -109,6 +109,7 @@ class _DashboardShellState extends State<DashboardShell> {
       _tasks = [];
       _loadFromServer();
     } else {
+      kWorkspaceMembers = List<TeamMember>.from(kDefaultMockMembers);
       final seed = MockSeedData.generateWorkspace();
       _projects = seed.projects;
       _sites = seed.sites;
@@ -121,6 +122,27 @@ class _DashboardShellState extends State<DashboardShell> {
     if (api == null) return;
     setState(() => _loadingServer = true);
     try {
+      final rawEmployees = await api.fetchEmployees();
+      if (rawEmployees.isNotEmpty) {
+        kWorkspaceMembers = rawEmployees.map((e) {
+          final first = (e['first_name'] as String?) ?? '';
+          final last = (e['last_name'] as String?) ?? '';
+          final fullName = '$first $last'.trim();
+          final initials = (first.isNotEmpty && last.isNotEmpty)
+              ? '${first[0]}${last[0]}'.toUpperCase()
+              : (fullName.length >= 2
+                  ? fullName.substring(0, 2).toUpperCase()
+                  : fullName.toUpperCase());
+          return TeamMember(
+            employeeId: e['employee_id'] as String?,
+            name: fullName.isEmpty ? (e['employee_code'] as String) : fullName,
+            initials: initials,
+            role: (e['designation'] as String?) ?? 'Member',
+            orgRole: OrgRole.employee,
+          );
+        }).toList();
+      }
+
       final rawProjects = await api.fetchProjects();
       final rawSites = await api.fetchSites();
       final rawTasks = await api.fetchTasks();
@@ -182,6 +204,33 @@ class _DashboardShellState extends State<DashboardShell> {
 
       final loadedTasks = rawTasks.map((j) {
         final now = DateTime.now();
+        final rawAssignees = (j['assignees'] as List?) ?? const [];
+        final assignees = rawAssignees.map((a) {
+          final m = a as Map<String, dynamic>;
+          final empId = m['employee_id'] as String?;
+          final existing = empId == null
+              ? null
+              : kWorkspaceMembers
+                  .where((w) => w.employeeId == empId)
+                  .firstOrNull;
+          if (existing != null) return existing;
+          final first = (m['first_name'] as String?) ?? '';
+          final last = (m['last_name'] as String?) ?? '';
+          final fullName = '$first $last'.trim();
+          final initials = (first.isNotEmpty && last.isNotEmpty)
+              ? '${first[0]}${last[0]}'.toUpperCase()
+              : (fullName.length >= 2
+                  ? fullName.substring(0, 2).toUpperCase()
+                  : 'U');
+          return TeamMember(
+            employeeId: empId,
+            name: fullName.isEmpty ? 'User' : fullName,
+            initials: initials,
+            role: (m['designation'] as String?) ?? 'Member',
+            orgRole: OrgRole.employee,
+          );
+        }).toList();
+
         return WorkTask(
           id: j['task_id'] as String,
           code: j['task_code'] as String,
@@ -192,7 +241,7 @@ class _DashboardShellState extends State<DashboardShell> {
           siteName: j['site_name'] as String?,
           title: j['title'] as String,
           description: (j['description'] as String?) ?? '',
-          assignee: _currentUser.name,
+          assignee: assignees.isNotEmpty ? assignees.first.name : 'Unassigned',
           status: _parseTaskStatus(j['task_status'] as String?),
           priority: _parseTaskPriority(j['priority'] as String?),
           elapsedMinutes: (j['elapsed_minutes'] as int?) ?? 0,
@@ -204,7 +253,7 @@ class _DashboardShellState extends State<DashboardShell> {
               ? (DateTime.tryParse(j['due_date'] as String) ?? now)
               : now.add(const Duration(days: 3)),
           version: (j['version'] as int?) ?? 1,
-          collaborators: [_currentUser],
+          collaborators: assignees,
         );
       }).toList();
 
@@ -365,6 +414,8 @@ class _DashboardShellState extends State<DashboardShell> {
     required String description,
     required ProjectStatus status,
     required List<TeamMember> members,
+    DateTime? startDate,
+    DateTime? endDate,
   }) {
     final now = DateTime.now();
     final project = ProjectItem(
@@ -375,16 +426,24 @@ class _DashboardShellState extends State<DashboardShell> {
       status: status,
       owner: _currentUser,
       createdAt: now,
+      dueDate: endDate,
       members: members.isEmpty ? [_currentUser] : members,
     );
     setState(() => _projects = [project, ..._projects]);
     if (_isLiveApi) {
+      final memberIds = members
+          .map((m) => m.employeeId)
+          .whereType<String>()
+          .toList();
       widget.apiClient!
           .createProject(
             projectCode: code,
             projectName: name,
             description: description,
+            startDate: startDate != null ? _formatIsoDate(startDate) : null,
+            endDate: endDate != null ? _formatIsoDate(endDate) : null,
             projectStatus: _toApiProjectStatus(status),
+            memberIds: memberIds,
           )
           .then((_) => _loadFromServer())
           .catchError((e) {
@@ -412,6 +471,12 @@ class _DashboardShellState extends State<DashboardShell> {
     required DateTime scheduledAt,
     String? code,
     String? address,
+    String? city,
+    String? state,
+    String? postalCode,
+    String? country,
+    double? latitude,
+    double? longitude,
     String? clientName,
     String? contactInfo,
     TeamMember? inCharge,
@@ -443,8 +508,19 @@ class _DashboardShellState extends State<DashboardShell> {
             'site_code': generatedCode,
             'site_name': name,
             'address': address,
+            'city': city,
+            'state': state,
+            'postal_code': postalCode,
+            'country': country,
+            'latitude': latitude,
+            'longitude': longitude,
             'client_name': clientName,
             'contact_info': contactInfo,
+            'in_charge_employee_id': inCharge?.employeeId,
+            'member_ids': assignedPeople
+                .map((m) => m.employeeId)
+                .whereType<String>()
+                .toList(),
             'scheduled_at': scheduledAt.toUtc().toIso8601String(),
             'site_status': 'active',
           })
@@ -491,6 +567,10 @@ class _DashboardShellState extends State<DashboardShell> {
             visitedAt: visitedAt,
             purpose: purpose,
             notes: notes,
+            visitorIds: visitors
+                .map((m) => m.employeeId)
+                .whereType<String>()
+                .toList(),
           )
           .then((_) => _loadFromServer())
           .catchError((e) {
@@ -555,15 +635,33 @@ class _DashboardShellState extends State<DashboardShell> {
   }
 
   void _toggleCollaborator(WorkTask task, TeamMember member) {
+    final removing = task.collaborators.contains(member);
     setState(() {
-      if (task.collaborators.contains(member)) {
+      if (removing) {
         task.collaborators.remove(member);
       } else {
         task.collaborators.add(member);
       }
+      task.assignee = task.collaborators.isNotEmpty
+          ? task.collaborators.first.name
+          : 'Unassigned';
       task.updatedAt = DateTime.now();
       task.version += 1;
     });
+    if (_isLiveApi && member.employeeId != null) {
+      widget.apiClient!
+          .toggleTaskAssignee(
+            taskId: task.id,
+            employeeId: member.employeeId!,
+            remove: removing,
+          )
+          .catchError((e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Failed to update assignee: $e')));
+        }
+      });
+    }
   }
 
   void _addComment(
@@ -572,21 +670,51 @@ class _DashboardShellState extends State<DashboardShell> {
     List<AttachedDocument> attachments,
   ) {
     final now = DateTime.now();
+    final localComment = TaskComment(
+      id: 'cmt-${now.microsecondsSinceEpoch}',
+      authorName: _currentUser.name,
+      authorInitials: _currentUser.initials,
+      createdAt: now,
+      deltaJson: deltaJson,
+      attachments: attachments,
+    );
     setState(() {
-      task.comments.insert(
-        0,
-        TaskComment(
-          id: 'cmt-${now.microsecondsSinceEpoch}',
-          authorName: _currentUser.name,
-          authorInitials: _currentUser.initials,
-          createdAt: now,
-          deltaJson: deltaJson,
-          attachments: attachments,
-        ),
-      );
+      task.comments.insert(0, localComment);
       task.updatedAt = now;
       task.version += 1;
     });
+
+    if (_isLiveApi) {
+      final plainText = commentPlainText(localComment);
+      final textToSend = plainText.isEmpty ? '(attachment)' : plainText;
+      widget.apiClient!
+          .addComment(
+        taskId: task.id,
+        commentText: textToSend,
+        contentDelta: deltaJson,
+      )
+          .then((created) async {
+        final realCommentId = created['comment_id'] as String?;
+        if (realCommentId != null) {
+          for (final att in attachments) {
+            if (att.bytes != null) {
+              await widget.apiClient!.uploadCommentAttachment(
+                taskId: task.id,
+                commentId: realCommentId,
+                fileName: att.fileName,
+                bytes: att.bytes!,
+              );
+            }
+          }
+          await _loadTaskComments(task);
+        }
+      }).catchError((e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text('Save comment failed: $e')));
+        }
+      });
+    }
   }
 
   void _updateComment(
@@ -596,16 +724,30 @@ class _DashboardShellState extends State<DashboardShell> {
     List<AttachedDocument> attachments,
   ) {
     final now = DateTime.now();
+    TaskComment? edited;
     setState(() {
       final idx = task.comments.indexWhere((c) => c.id == commentId);
       if (idx != -1) {
         task.comments[idx].deltaJson = deltaJson;
         task.comments[idx].attachments = attachments;
         task.comments[idx].updatedAt = now;
+        edited = task.comments[idx];
         task.updatedAt = now;
         task.version += 1;
       }
     });
+
+    if (_isLiveApi && edited != null) {
+      final plainText = commentPlainText(edited!);
+      widget.apiClient!
+          .updateComment(
+            taskId: task.id,
+            commentId: commentId,
+            commentText: plainText.isEmpty ? '(attachment)' : plainText,
+            contentDelta: deltaJson,
+          )
+          .catchError((_) => <String, dynamic>{});
+    }
   }
 
   void _deleteComment(WorkTask task, String commentId) {
@@ -614,6 +756,62 @@ class _DashboardShellState extends State<DashboardShell> {
       task.updatedAt = DateTime.now();
       task.version += 1;
     });
+    if (_isLiveApi) {
+      widget.apiClient!
+          .deleteComment(taskId: task.id, commentId: commentId)
+          .catchError((_) {});
+    }
+  }
+
+  Future<void> _loadTaskComments(WorkTask task) async {
+    if (!_isLiveApi) return;
+    try {
+      final rawComments = await widget.apiClient!.fetchTaskComments(task.id);
+      final parsed = rawComments.map((c) {
+        final author = (c['author_name'] as String?) ?? 'User';
+        final parts = author.trim().split(RegExp(r'\s+'));
+        final initials = parts.length >= 2
+            ? '${parts.first[0]}${parts.last[0]}'.toUpperCase()
+            : author.substring(0, author.length >= 2 ? 2 : 1).toUpperCase();
+        final rawDelta = c['content_delta'];
+        final delta = rawDelta is List && rawDelta.isNotEmpty
+            ? rawDelta
+            : [
+                {'insert': '${c['comment_text'] ?? ''}\n'}
+              ];
+        final rawAtts = (c['attachments'] as List?) ?? const [];
+        final atts = rawAtts.map((a) {
+          final m = a as Map<String, dynamic>;
+          return AttachedDocument(
+            id: m['attachment_id'] as String,
+            fileName: (m['file_name'] as String?) ?? 'file',
+            sizeBytes: (m['file_size_bytes'] as int?) ?? 0,
+            mimeType: (m['mime_type'] as String?) ?? 'application/octet-stream',
+            uploadedBy: author,
+            uploadedAt:
+                DateTime.tryParse((m['uploaded_at'] as String?) ?? '') ??
+                    DateTime.now(),
+          );
+        }).toList();
+
+        return TaskComment(
+          id: c['comment_id'] as String,
+          authorName: author,
+          authorInitials: initials,
+          createdAt: DateTime.tryParse((c['created_at'] as String?) ?? '') ??
+              DateTime.now(),
+          deltaJson: delta,
+          attachments: atts,
+        );
+      }).toList();
+
+      if (!mounted) return;
+      setState(() {
+        task.comments
+          ..clear()
+          ..addAll(parsed);
+      });
+    } catch (_) {}
   }
 
   void _createTask({
@@ -623,6 +821,9 @@ class _DashboardShellState extends State<DashboardShell> {
     required TaskPriority priority,
     required TaskStatus status,
     String? siteId,
+    String? parentTaskId,
+    DateTime? startDate,
+    DateTime? dueDate,
   }) {
     final now = DateTime.now();
     final proj = _projects.firstWhere(
@@ -636,6 +837,7 @@ class _DashboardShellState extends State<DashboardShell> {
       (m) => m.name == assignee,
       orElse: () => _currentUser,
     );
+    final effectiveDue = dueDate ?? now.add(const Duration(days: 3));
     final newTask = WorkTask(
       id: 'new-${now.microsecondsSinceEpoch}',
       code: '${proj.code}-${101 + _tasks.length}',
@@ -654,7 +856,7 @@ class _DashboardShellState extends State<DashboardShell> {
       elapsedMinutes: 0,
       createdAt: now,
       updatedAt: now,
-      dueDate: now.add(const Duration(days: 3)),
+      dueDate: effectiveDue,
       version: 1,
       collaborators: [owner],
     );
@@ -664,12 +866,15 @@ class _DashboardShellState extends State<DashboardShell> {
           .createTask({
             'project_id': proj.id,
             if (site != null) 'site_id': site.id,
+            if (parentTaskId != null) 'parent_task_id': parentTaskId,
             'task_code': newTask.code,
             'title': title,
             'description': newTask.description,
             'priority': _toApiPriority(priority),
             'task_status': _toApiTaskStatus(status),
-            'due_date': _formatIsoDate(newTask.dueDate),
+            if (startDate != null) 'start_date': _formatIsoDate(startDate),
+            'due_date': _formatIsoDate(effectiveDue),
+            if (owner.employeeId != null) 'assignee_ids': [owner.employeeId],
           })
           .then((_) => _loadFromServer())
           .catchError((e) {
@@ -719,6 +924,9 @@ class _DashboardShellState extends State<DashboardShell> {
                   required priority,
                   required status,
                   siteId,
+                  parentTaskId,
+                  startDate,
+                  dueDate,
                 }) {
                   _createTask(
                     title: title,
@@ -727,6 +935,9 @@ class _DashboardShellState extends State<DashboardShell> {
                     priority: priority,
                     status: status,
                     siteId: siteId,
+                    parentTaskId: parentTaskId,
+                    startDate: startDate,
+                    dueDate: dueDate,
                   );
                   setPageState(() {});
                 },
@@ -740,6 +951,12 @@ class _DashboardShellState extends State<DashboardShell> {
                     required scheduledAt,
                     code,
                     address,
+                    city,
+                    state,
+                    postalCode,
+                    country,
+                    latitude,
+                    longitude,
                     clientName,
                     contactInfo,
                     inCharge,
@@ -751,6 +968,12 @@ class _DashboardShellState extends State<DashboardShell> {
                       scheduledAt: scheduledAt,
                       code: code,
                       address: address,
+                      city: city,
+                      state: state,
+                      postalCode: postalCode,
+                      country: country,
+                      latitude: latitude,
+                      longitude: longitude,
                       clientName: clientName,
                       contactInfo: contactInfo,
                       inCharge: inCharge,
@@ -844,6 +1067,9 @@ class _DashboardShellState extends State<DashboardShell> {
   }
 
   void _openTaskPage(WorkTask task, {required bool isDesktop}) {
+    if (_isLiveApi) {
+      _loadTaskComments(task);
+    }
     if (isDesktop) {
       setState(() => _openedTask = task);
       return;
