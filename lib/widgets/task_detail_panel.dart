@@ -22,8 +22,8 @@ class TaskDetailPanel extends StatefulWidget {
     required this.onAddComment,
     required this.onUpdateComment,
     required this.onDeleteComment,
-    required this.onAddAttachment,
-    required this.onRemoveAttachment,
+    this.onDueDateChanged,
+    this.onElapsedMinutesChanged,
     this.onOpenProject,
     this.onOpenSite,
     this.backLabel = 'Tasks',
@@ -34,12 +34,18 @@ class TaskDetailPanel extends StatefulWidget {
   final ValueChanged<TaskStatus> onStatusChanged;
   final ValueChanged<TaskPriority> onPriorityChanged;
   final ValueChanged<TeamMember> onToggleCollaborator;
-  final ValueChanged<List<dynamic>> onAddComment;
-  final void Function(String commentId, List<dynamic> deltaJson)
-      onUpdateComment;
+  final void Function(
+    List<dynamic> deltaJson,
+    List<AttachedDocument> attachments,
+  ) onAddComment;
+  final void Function(
+    String commentId,
+    List<dynamic> deltaJson,
+    List<AttachedDocument> attachments,
+  ) onUpdateComment;
   final ValueChanged<String> onDeleteComment;
-  final ValueChanged<AttachedDocument> onAddAttachment;
-  final ValueChanged<String> onRemoveAttachment;
+  final ValueChanged<DateTime>? onDueDateChanged;
+  final ValueChanged<int>? onElapsedMinutesChanged;
   final VoidCallback? onOpenProject;
   final VoidCallback? onOpenSite;
   final String backLabel;
@@ -52,6 +58,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
   bool _isComposerOpen = false;
   bool _showMarkdownPreview = false;
   String? _editingCommentId;
+  List<AttachedDocument> _pendingAttachments = [];
 
   QuillController? _composerController;
   final FocusNode _composerFocusNode = FocusNode();
@@ -78,6 +85,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
     _composerController = QuillController.basic();
     setState(() {
       _editingCommentId = null;
+      _pendingAttachments = [];
       _isComposerOpen = true;
       _showMarkdownPreview = false;
     });
@@ -91,6 +99,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
     );
     setState(() {
       _editingCommentId = comment.id;
+      _pendingAttachments = List<AttachedDocument>.from(comment.attachments);
       _isComposerOpen = true;
       _showMarkdownPreview = false;
     });
@@ -103,6 +112,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
       setState(() {
         _isComposerOpen = false;
         _editingCommentId = null;
+        _pendingAttachments = [];
         _showMarkdownPreview = false;
       });
     }
@@ -111,10 +121,11 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
   void _submitComment() {
     final ctrl = _composerController;
     if (ctrl == null) return;
-    if (ctrl.document.toPlainText().trim().isEmpty) {
+    final hasText = ctrl.document.toPlainText().trim().isNotEmpty;
+    if (!hasText && _pendingAttachments.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Comment cannot be empty.'),
+          content: Text('Add a comment or attach a file before saving.'),
           duration: Duration(seconds: 1),
         ),
       );
@@ -122,10 +133,11 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
     }
 
     final ops = ctrl.document.toDelta().toJson();
+    final files = List<AttachedDocument>.from(_pendingAttachments);
     if (_editingCommentId != null) {
-      widget.onUpdateComment(_editingCommentId!, ops);
+      widget.onUpdateComment(_editingCommentId!, ops, files);
     } else {
-      widget.onAddComment(ops);
+      widget.onAddComment(ops, files);
     }
     _closeComposer();
   }
@@ -146,7 +158,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
         uploadState: UploadState.requestingUrl,
         progress: 0.2,
       );
-      widget.onAddAttachment(doc);
+      setState(() => _pendingAttachments.add(doc));
       unawaited(_simulatePresignedUpload(doc));
     }
   }
@@ -364,140 +376,11 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
             ),
           ),
         ),
-        const SizedBox(height: 24),
-
-        // Attachments
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Attachments (${task.attachments.length})',
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ),
-            OutlinedButton.icon(
-              onPressed: _pickAndUploadDocuments,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.primary,
-                side: const BorderSide(color: AppColors.borderStrong),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              ),
-              icon: const Icon(Icons.attach_file_rounded, size: 16),
-              label: const Text('Attach file'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        if (task.attachments.isEmpty)
-          InkWell(
-            onTap: _pickAndUploadDocuments,
-            borderRadius: BorderRadius.circular(1),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-              decoration: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(1),
-                border: Border.all(color: AppColors.border),
-              ),
-              child: const Row(
-                children: [
-                  Icon(Icons.cloud_upload_outlined,
-                      size: 18, color: AppColors.textMuted),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'No files attached yet. Click to upload PDF, DOCX, XLSX, or screenshots.',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          )
-        else
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: task.attachments.map((att) {
-              final isReady = att.uploadState == UploadState.ready;
-              return Container(
-                constraints: const BoxConstraints(maxWidth: 260),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(1),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      _iconForMime(att.mimeType),
-                      size: 18,
-                      color: AppColors.primary,
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            att.fileName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                          Text(
-                            isReady
-                                ? '${formatFileSize(att.sizeBytes)} · ${att.uploadedBy}'
-                                : att.uploadState.label,
-                            style: AppTypography.tabular(
-                              TextStyle(
-                                fontSize: 11,
-                                color: isReady
-                                    ? AppColors.textMuted
-                                    : AppColors.amber,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    InkWell(
-                      onTap: () => widget.onRemoveAttachment(att.id),
-                      borderRadius: BorderRadius.circular(1),
-                      child: const Padding(
-                        padding: EdgeInsets.all(2),
-                        child: Icon(Icons.close,
-                            size: 14, color: AppColors.textMuted),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }).toList(),
-          ),
-
-        const SizedBox(height: 26),
+        const SizedBox(height: 22),
         const Divider(),
-        const SizedBox(height: 20),
+        const SizedBox(height: 18),
 
-        // Jira Activity / Comments Section
+        // Jira Activity / Comments Section (attachments live on comments)
         Text(
           'Comments (${task.comments.length})',
           style: const TextStyle(
@@ -891,18 +774,9 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
           ),
         ),
         const SizedBox(height: 12),
-        _DateTimeMetaRow(
-          icon: Icons.event_outlined,
-          label: 'Due date',
-          value: formatDateWithYear(task.dueDate),
-          valueColor: task.isOverdue ? AppColors.alertRed : null,
-        ),
+        _buildEditableDueDateRow(task),
         const SizedBox(height: 10),
-        _DateTimeMetaRow(
-          icon: Icons.timer_outlined,
-          label: 'Time logged',
-          value: formatDurationHm(task.elapsedMinutes),
-        ),
+        _buildEditableTimeLoggedRow(task),
         const SizedBox(height: 10),
         _DateTimeMetaRow(
           icon: Icons.add_circle_outline_rounded,
@@ -917,6 +791,303 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
         ),
       ],
     );
+  }
+
+  Widget _buildEditableDueDateRow(WorkTask task) {
+    final canEdit = widget.onDueDateChanged != null;
+    return Row(
+      children: [
+        const Icon(Icons.event_outlined, size: 15, color: AppColors.textMuted),
+        const SizedBox(width: 8),
+        const Expanded(
+          child: Text(
+            'Due date (ETA)',
+            style: TextStyle(
+              fontSize: 12.5,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ),
+        InkWell(
+          onTap: canEdit ? () => _pickDueDate(task) : null,
+          borderRadius: BorderRadius.circular(1),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: task.isOverdue
+                  ? AppColors.alertRedTint
+                  : AppColors.surfaceSubtle,
+              borderRadius: BorderRadius.circular(1),
+              border: Border.all(
+                color: task.isOverdue
+                    ? AppColors.alertRed.withValues(alpha: 0.3)
+                    : AppColors.border,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  formatDateWithYear(task.dueDate),
+                  style: AppTypography.tabular(
+                    TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: task.isOverdue
+                          ? AppColors.alertRed
+                          : AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+                if (canEdit) ...[
+                  const SizedBox(width: 5),
+                  Icon(
+                    Icons.edit_calendar_outlined,
+                    size: 13,
+                    color: task.isOverdue
+                        ? AppColors.alertRed
+                        : AppColors.textMuted,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildEditableTimeLoggedRow(WorkTask task) {
+    final canEdit = widget.onElapsedMinutesChanged != null;
+    return Row(
+      children: [
+        const Icon(Icons.timer_outlined, size: 15, color: AppColors.textMuted),
+        const SizedBox(width: 8),
+        const Expanded(
+          child: Text(
+            'Time logged',
+            style: TextStyle(
+              fontSize: 12.5,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ),
+        InkWell(
+          onTap: canEdit ? () => _showLogTimeDialog(task) : null,
+          borderRadius: BorderRadius.circular(1),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: AppColors.primarySoft,
+              borderRadius: BorderRadius.circular(1),
+              border: Border.all(
+                color: AppColors.primary.withValues(alpha: 0.25),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  formatDurationHm(task.elapsedMinutes),
+                  style: AppTypography.tabular(
+                    const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+                if (canEdit) ...[
+                  const SizedBox(width: 5),
+                  const Icon(
+                    Icons.add_rounded,
+                    size: 14,
+                    color: AppColors.primary,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _pickDueDate(WorkTask task) async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: task.dueDate,
+      firstDate: DateTime(2024),
+      lastDate: DateTime(2035),
+      helpText: 'Update Due Date / ETA',
+    );
+    if (picked == null) return;
+    widget.onDueDateChanged?.call(picked);
+  }
+
+  Future<void> _showLogTimeDialog(WorkTask task) async {
+    var addMode = true;
+    final hoursCtrl = TextEditingController(text: '1');
+    final minsCtrl = TextEditingController(text: '0');
+
+    int computeTargetMinutes() {
+      final h = int.tryParse(hoursCtrl.text.trim()) ?? 0;
+      final m = int.tryParse(minsCtrl.text.trim()) ?? 0;
+      final entered = (h * 60 + m).clamp(0, 100000);
+      return addMode ? task.elapsedMinutes + entered : entered;
+    }
+
+    final result = await showDialog<int>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final preview = computeTargetMinutes();
+          return AlertDialog(
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(1)),
+            title: const Text('Update Time Logged'),
+            content: SizedBox(
+              width: 380,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Current logged: ${formatDurationHm(task.elapsedMinutes)}',
+                    style: AppTypography.tabular(
+                      const TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      ChoiceChip(
+                        label: const Text('Add time'),
+                        selected: addMode,
+                        onSelected: (_) => setDialogState(() {
+                          addMode = true;
+                          hoursCtrl.text = '1';
+                          minsCtrl.text = '0';
+                        }),
+                      ),
+                      const SizedBox(width: 8),
+                      ChoiceChip(
+                        label: const Text('Set total'),
+                        selected: !addMode,
+                        onSelected: (_) => setDialogState(() {
+                          addMode = false;
+                          hoursCtrl.text = '${task.elapsedMinutes ~/ 60}';
+                          minsCtrl.text = '${task.elapsedMinutes % 60}';
+                        }),
+                      ),
+                    ],
+                  ),
+                  if (addMode) ...[
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final preset in const [
+                          ('+15m', 0, 15),
+                          ('+30m', 0, 30),
+                          ('+1h', 1, 0),
+                          ('+2h', 2, 0),
+                          ('+4h', 4, 0),
+                        ])
+                          OutlinedButton(
+                            onPressed: () {
+                              setDialogState(() {
+                                hoursCtrl.text = '${preset.$2}';
+                                minsCtrl.text = '${preset.$3}';
+                              });
+                            },
+                            style: OutlinedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 6),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: Text(preset.$1,
+                                style: const TextStyle(fontSize: 12)),
+                          ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: hoursCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Hours',
+                          ),
+                          onChanged: (_) => setDialogState(() {}),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: minsCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Minutes',
+                          ),
+                          onChanged: (_) => setDialogState(() {}),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceSubtle,
+                      borderRadius: BorderRadius.circular(1),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Text(
+                      'New total: ${formatDurationHm(preview)}',
+                      style: AppTypography.tabular(
+                        const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(computeTargetMinutes()),
+                child: const Text('Save Time'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    hoursCtrl.dispose();
+    minsCtrl.dispose();
+
+    if (result != null) {
+      widget.onElapsedMinutesChanged?.call(result);
+    }
   }
 
   Widget _buildRichTextComposer() {
@@ -997,6 +1168,75 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                 ),
               ),
             ),
+          if (_pendingAttachments.isNotEmpty) ...[
+            const Divider(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: _pendingAttachments.map((att) {
+                  final isReady = att.uploadState == UploadState.ready;
+                  return Container(
+                    constraints: const BoxConstraints(maxWidth: 240),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceSubtle,
+                      borderRadius: BorderRadius.circular(1),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(_iconForMime(att.mimeType),
+                            size: 15, color: AppColors.primary),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                att.fileName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              Text(
+                                isReady
+                                    ? formatFileSize(att.sizeBytes)
+                                    : att.uploadState.label,
+                                style: AppTypography.tabular(
+                                  TextStyle(
+                                    fontSize: 10.5,
+                                    color: isReady
+                                        ? AppColors.textMuted
+                                        : AppColors.amber,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        InkWell(
+                          onTap: () => setState(() => _pendingAttachments
+                              .removeWhere((a) => a.id == att.id)),
+                          child: const Icon(Icons.close,
+                              size: 14, color: AppColors.textMuted),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+          ],
           const Divider(),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -1019,6 +1259,17 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                         horizontal: 12, vertical: 9),
                   ),
                   child: const Text('Cancel'),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: _pickAndUploadDocuments,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 11, vertical: 9),
+                  ),
+                  icon: const Icon(Icons.attach_file_rounded, size: 15),
+                  label: const Text('Attach file'),
                 ),
                 const Spacer(),
                 TextButton.icon(
@@ -1242,7 +1493,68 @@ class _CommentItemCardState extends State<_CommentItemCard> {
                     padding: EdgeInsets.zero,
                   ),
                 ),
-                const SizedBox(height: 6),
+                if (c.attachments.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: c.attachments.map((att) {
+                      return Container(
+                        constraints: const BoxConstraints(maxWidth: 260),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceSubtle,
+                          borderRadius: BorderRadius.circular(1),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              att.mimeType.contains('pdf')
+                                  ? Icons.picture_as_pdf_outlined
+                                  : att.mimeType.contains('image')
+                                      ? Icons.image_outlined
+                                      : Icons.description_outlined,
+                              size: 16,
+                              color: AppColors.primary,
+                            ),
+                            const SizedBox(width: 7),
+                            Flexible(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    att.fileName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                  Text(
+                                    formatFileSize(att.sizeBytes),
+                                    style: AppTypography.tabular(
+                                      const TextStyle(
+                                        fontSize: 10.5,
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ],
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     InkWell(

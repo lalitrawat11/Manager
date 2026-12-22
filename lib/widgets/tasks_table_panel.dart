@@ -32,6 +32,7 @@ class TasksTablePanel extends StatefulWidget {
     this.onOpenOnlyChanged,
     this.assigneeFilter,
     this.onAssigneeFilterChanged,
+    this.padding = EdgeInsets.zero,
   });
 
   final List<WorkTask> tasks;
@@ -59,6 +60,7 @@ class TasksTablePanel extends StatefulWidget {
   final ValueChanged<bool>? onOpenOnlyChanged;
   final String? assigneeFilter;
   final ValueChanged<String?>? onAssigneeFilterChanged;
+  final EdgeInsetsGeometry padding;
 
   @override
   State<TasksTablePanel> createState() => _TasksTablePanelState();
@@ -66,6 +68,7 @@ class TasksTablePanel extends StatefulWidget {
 
 class _TasksTablePanelState extends State<TasksTablePanel> {
   final TextEditingController _searchCtrl = TextEditingController();
+  final ScrollController _pageScrollCtrl = ScrollController();
   TaskViewMode _viewMode = TaskViewMode.board;
   BoardDisplayOptions _displayOptions = const BoardDisplayOptions();
 
@@ -93,6 +96,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
   @override
   void dispose() {
     _searchCtrl.dispose();
+    _pageScrollCtrl.dispose();
     super.dispose();
   }
 
@@ -453,11 +457,17 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
     final rows = _filteredAndSorted();
     final projects = ['ALL', ...widget.projects.map((p) => p.code)];
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Single clean Linear / Jira toolbar (Filter + Board/List + Display + Create)
-        Wrap(
+    return Scrollbar(
+      controller: _pageScrollCtrl,
+      thumbVisibility: true,
+      child: SingleChildScrollView(
+        controller: _pageScrollCtrl,
+        padding: widget.padding,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Single clean Linear / Jira toolbar (scrolls with page; only top bar stays fixed)
+            Wrap(
           spacing: 10,
           runSpacing: 10,
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -603,19 +613,20 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
         const SizedBox(height: 14),
 
         // Main View: Kanban Board (default) OR Clean Jira List
-        Expanded(
-          child: _viewMode == TaskViewMode.board
-              ? TasksKanbanBoard(
-                  tasks: rows,
-                  options: _displayOptions,
-                  onOpenTask: widget.onSelectTask,
-                  onMoveTaskStatus: widget.onUpdateTaskStatus,
-                  onQuickCreateInStatus: (s) =>
-                      _showNewTaskDialog(initialStatus: s),
-                )
-              : _buildListView(rows),
+        if (_viewMode == TaskViewMode.board)
+          TasksKanbanBoard(
+            tasks: rows,
+            options: _displayOptions,
+            onOpenTask: widget.onSelectTask,
+            onMoveTaskStatus: widget.onUpdateTaskStatus,
+            onQuickCreateInStatus: (s) =>
+                _showNewTaskDialog(initialStatus: s),
+          )
+        else
+          _buildListView(rows),
+          ],
         ),
-      ],
+      ),
     );
   }
 
@@ -700,39 +711,42 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
             },
           ),
           const Divider(),
-          Expanded(
-            child: rows.isEmpty
-                ? const Center(
-                    child: Text(
-                      'No work items match your filters.',
-                      style: TextStyle(color: AppColors.textSecondary),
-                    ),
-                  )
-                : SelectionArea(
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final showDesktopCols = constraints.maxWidth >= 760;
-                        final showMediumCols = constraints.maxWidth >= 540;
-                        return ListView.separated(
-                          itemCount: rows.length,
-                          separatorBuilder: (_, _) => const Divider(),
-                          itemBuilder: (context, index) {
-                            final task = rows[index];
-                            return _JiraTaskRow(
-                              task: task,
-                              isSelected: task.id == widget.selectedTaskId,
-                              showDesktopCols: showDesktopCols,
-                              showMediumCols: showMediumCols,
-                              onTap: () => widget.onSelectTask(task),
-                              onStatusChanged: (s) =>
-                                  widget.onUpdateTaskStatus(task, s),
-                            );
-                          },
-                        );
-                      },
-                    ),
-                  ),
-          ),
+          if (rows.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(28),
+              child: Center(
+                child: Text(
+                  'No work items match your filters.',
+                  style: TextStyle(color: AppColors.textSecondary),
+                ),
+              ),
+            )
+          else
+            SelectionArea(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final showDesktopCols = constraints.maxWidth >= 760;
+                  final showMediumCols = constraints.maxWidth >= 540;
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var index = 0; index < rows.length; index++) ...[
+                        if (index > 0) const Divider(),
+                        _JiraTaskRow(
+                          task: rows[index],
+                          isSelected: rows[index].id == widget.selectedTaskId,
+                          showDesktopCols: showDesktopCols,
+                          showMediumCols: showMediumCols,
+                          onTap: () => widget.onSelectTask(rows[index]),
+                          onStatusChanged: (s) =>
+                              widget.onUpdateTaskStatus(rows[index], s),
+                        ),
+                      ],
+                    ],
+                  );
+                },
+              ),
+            ),
         ],
       ),
     );

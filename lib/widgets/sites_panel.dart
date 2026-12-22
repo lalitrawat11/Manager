@@ -429,170 +429,237 @@ class _SitesListViewState extends State<SitesListView> {
                     style: TextStyle(color: AppColors.textSecondary),
                   ),
                 )
-              : ListView.separated(
-                  itemCount: filtered.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) {
-                    final site = filtered[index];
-                    final siteTasks = widget.tasks
-                        .where((t) => t.siteId == site.id)
-                        .toList();
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    final w = constraints.maxWidth;
+                    final cols = w >= 1040
+                        ? 3
+                        : w >= 660
+                            ? 2
+                            : 1;
+                    const gap = 14.0;
+                    final cardWidth = (w - gap * (cols - 1)) / cols;
 
-                    return Material(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(1),
-                      child: InkWell(
-                        onTap: () => widget.onOpenSite(site),
-                        borderRadius: BorderRadius.circular(1),
-                        hoverColor: AppColors.rowHover,
-                        child: Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(1),
-                            border: Border.all(color: AppColors.border),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 42,
-                                height: 42,
-                                decoration: BoxDecoration(
-                                  color: AppColors.primarySoft,
-                                  borderRadius: BorderRadius.circular(1),
-                                ),
-                                child: const Icon(Icons.location_on_outlined,
-                                    color: AppColors.primary, size: 22),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Wrap(
-                                      spacing: 8,
-                                      runSpacing: 4,
-                                      crossAxisAlignment:
-                                          WrapCrossAlignment.center,
-                                      children: [
-                                        Text(
-                                          site.name,
-                                          style: const TextStyle(
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w700,
-                                            color: AppColors.textPrimary,
-                                          ),
-                                        ),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 6, vertical: 2),
-                                          decoration: BoxDecoration(
-                                            color: AppColors.primarySoft,
-                                            borderRadius:
-                                                BorderRadius.circular(1),
-                                          ),
-                                          child: Text(
-                                            site.projectCode,
-                                            style: const TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w700,
-                                              color: AppColors.primary,
-                                            ),
-                                          ),
-                                        ),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 6, vertical: 2),
-                                          decoration: BoxDecoration(
-                                            color: site.status.bgColor,
-                                            borderRadius:
-                                                BorderRadius.circular(1),
-                                          ),
-                                          child: Text(
-                                            site.status.label.toUpperCase(),
-                                            style: TextStyle(
-                                              fontSize: 10.5,
-                                              fontWeight: FontWeight.w700,
-                                              color: site.status.fgColor,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      '${formatFullDateTime(site.scheduledAt)}${site.address != null ? ' · ${site.address}' : ''}${site.clientName != null ? ' · ${site.clientName}' : ''}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppTypography.tabular(
-                                        const TextStyle(
-                                          fontSize: 12.5,
-                                          color: AppColors.textSecondary,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text(
-                                    '${siteTasks.length} site tasks',
-                                    style: AppTypography.tabular(
-                                      const TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppColors.primary,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (site.assignedPeople.isNotEmpty) ...[
-                                        AvatarStack(
-                                          members: site.assignedPeople,
-                                          maxVisible: 5,
-                                          radius: 10.5,
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          '· ${site.visits.length} visits',
-                                          style: AppTypography.tabular(
-                                            const TextStyle(
-                                              fontSize: 11.5,
-                                              color: AppColors.textMuted,
-                                            ),
-                                          ),
-                                        ),
-                                      ] else
-                                        Text(
-                                          '${site.visits.length} visits',
-                                          style: AppTypography.tabular(
-                                            const TextStyle(
-                                              fontSize: 11.5,
-                                              color: AppColors.textMuted,
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(width: 6),
-                              const Icon(Icons.chevron_right_rounded,
-                                  color: AppColors.textMuted),
-                            ],
-                          ),
-                        ),
+                    return SingleChildScrollView(
+                      child: Wrap(
+                        spacing: gap,
+                        runSpacing: gap,
+                        children: filtered.map((site) {
+                          final siteTasks = widget.tasks
+                              .where((t) => t.siteId == site.id)
+                              .toList();
+                          return SizedBox(
+                            width: cardWidth,
+                            child: _SiteCard(
+                              site: site,
+                              tasksCount: siteTasks.length,
+                              onTap: () => widget.onOpenSite(site),
+                            ),
+                          );
+                        }).toList(),
                       ),
                     );
                   },
                 ),
         ),
       ],
+    );
+  }
+}
+
+class _SiteCard extends StatelessWidget {
+  const _SiteCard({
+    required this.site,
+    required this.tasksCount,
+    required this.onTap,
+  });
+
+  final ProjectSite site;
+  final int tasksCount;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final locationText = [
+      if (site.address != null && site.address!.isNotEmpty) site.address!,
+      if (site.clientName != null && site.clientName!.isNotEmpty)
+        site.clientName!,
+    ].join(' · ');
+
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(1),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(1),
+        hoverColor: AppColors.rowHover,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 174),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(1),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          color: AppColors.primarySoft,
+                          borderRadius: BorderRadius.circular(1),
+                        ),
+                        child: const Icon(Icons.location_on_outlined,
+                            color: AppColors.primary, size: 17),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 7, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppColors.primarySoft,
+                          borderRadius: BorderRadius.circular(1),
+                        ),
+                        child: Text(
+                          site.projectCode,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 7, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: site.status.bgColor,
+                          borderRadius: BorderRadius.circular(1),
+                        ),
+                        child: Text(
+                          site.status.label.toUpperCase(),
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: site.status.fgColor,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    site.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      const Icon(Icons.schedule_outlined,
+                          size: 13.5, color: AppColors.textMuted),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          formatFullDateTime(site.scheduledAt),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.tabular(
+                            const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (locationText.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        const Icon(Icons.place_outlined,
+                            size: 13.5, color: AppColors.textMuted),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            locationText,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textMuted,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+              Column(
+                children: [
+                  const SizedBox(height: 12),
+                  const Divider(),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      const Icon(Icons.check_box_outlined,
+                          size: 14, color: AppColors.primary),
+                      const SizedBox(width: 4),
+                      Text(
+                        '$tasksCount tasks',
+                        style: AppTypography.tabular(
+                          const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      const Icon(Icons.history_outlined,
+                          size: 14, color: AppColors.textMuted),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${site.visits.length} visits',
+                        style: AppTypography.tabular(
+                          const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      if (site.assignedPeople.isNotEmpty)
+                        AvatarStack(
+                          members: site.assignedPeople,
+                          maxVisible: 5,
+                          radius: 12.5,
+                          overlap: 7,
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

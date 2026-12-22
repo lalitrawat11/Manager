@@ -64,6 +64,16 @@ class ReportsPanel extends StatefulWidget {
 class _ReportsPanelState extends State<ReportsPanel> {
   _ReportTab _tab = _ReportTab.overview;
   _ReportPeriod _period = _ReportPeriod.days30;
+  final TextEditingController _workloadSearchCtrl = TextEditingController();
+  String _workloadQuery = '';
+  _LoadLevel? _workloadLevelFilter;
+  bool _workloadOverdueOnly = false;
+
+  @override
+  void dispose() {
+    _workloadSearchCtrl.dispose();
+    super.dispose();
+  }
 
   DateTime? get _cutoff {
     final d = _period.days;
@@ -100,77 +110,62 @@ class _ReportsPanelState extends State<ReportsPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Tab bar + Period selector
+        // Clean underline tab bar + Period selector
         Container(
           color: AppColors.surface,
           padding: EdgeInsets.symmetric(
             horizontal: widget.isDesktop ? 24 : 16,
-            vertical: 10,
           ),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          child: Row(
             children: [
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: _ReportTab.values.map((t) {
-                  final selected = _tab == t;
-                  return InkWell(
-                    onTap: () => setState(() => _tab = t),
-                    borderRadius: BorderRadius.circular(1),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: selected
-                            ? AppColors.primarySoft
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(1),
-                        border: Border.all(
-                          color: selected
-                              ? AppColors.primary.withValues(alpha: 0.3)
-                              : AppColors.border,
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            t.icon,
-                            size: 16,
-                            color: selected
-                                ? AppColors.primary
-                                : AppColors.textSecondary,
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: _ReportTab.values.map((t) {
+                      final selected = _tab == t;
+                      return InkWell(
+                        onTap: () => setState(() => _tab = t),
+                        hoverColor: AppColors.rowHover,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 14),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(
+                                color: selected
+                                    ? AppColors.primary
+                                    : Colors.transparent,
+                                width: 2.5,
+                              ),
+                            ),
                           ),
-                          const SizedBox(width: 6),
-                          Text(
+                          child: Text(
                             t.label,
                             style: TextStyle(
-                              fontSize: 13,
+                              fontSize: 13.5,
                               fontWeight:
-                                  selected ? FontWeight.w700 : FontWeight.w500,
+                                  selected ? FontWeight.w600 : FontWeight.w500,
                               color: selected
                                   ? AppColors.primary
                                   : AppColors.textSecondary,
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                  );
-                }).toList(),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
               ),
+              const SizedBox(width: 12),
               SizedBox(
-                width: 155,
+                width: 150,
                 child: DropdownButtonFormField<_ReportPeriod>(
                   initialValue: _period,
                   isDense: true,
                   decoration: const InputDecoration(
                     contentPadding:
-                        EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                   ),
                   items: _ReportPeriod.values
                       .map(
@@ -578,96 +573,218 @@ class _ReportsPanelState extends State<ReportsPanel> {
       return _LoadLevel.balanced;
     }
 
-    final overloadedCount =
-        rows.where((r) => levelFor(r) == _LoadLevel.overloaded).length;
-    final hasRoomCount =
-        rows.where((r) => levelFor(r) == _LoadLevel.hasRoom).length;
+    final q = _workloadQuery.trim().toLowerCase();
+    final filteredRows = rows.where((r) {
+      if (_workloadLevelFilter != null && levelFor(r) != _workloadLevelFilter) {
+        return false;
+      }
+      if (_workloadOverdueOnly && r.overdue == 0) {
+        return false;
+      }
+      if (q.isEmpty) return true;
+      return r.member.name.toLowerCase().contains(q) ||
+          r.member.role.toLowerCase().contains(q) ||
+          r.member.initials.toLowerCase().contains(q);
+    }).toList();
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Capacity summary bar
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(1),
-            border: Border.all(color: AppColors.border),
+    final activeFilterCount = (_workloadLevelFilter != null ? 1 : 0) +
+        (_workloadOverdueOnly ? 1 : 0);
+
+    return _ReportCard(
+      title: 'Workload by Person',
+      subtitle: 'Click any count to view that person\'s tasks',
+      trailing: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          SizedBox(
+            width: widget.isDesktop ? 220 : 160,
+            height: 34,
+            child: TextField(
+              controller: _workloadSearchCtrl,
+              style: const TextStyle(fontSize: 12.5),
+              decoration: InputDecoration(
+                hintText: 'Search person or role...',
+                hintStyle: const TextStyle(
+                    fontSize: 12, color: AppColors.textMuted),
+                prefixIcon: const Icon(Icons.search_rounded,
+                    size: 16, color: AppColors.textMuted),
+                prefixIconConstraints:
+                    const BoxConstraints(minWidth: 32, minHeight: 32),
+                suffixIcon: _workloadQuery.isNotEmpty
+                    ? IconButton(
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        icon: const Icon(Icons.close_rounded,
+                            size: 15, color: AppColors.textMuted),
+                        onPressed: () {
+                          _workloadSearchCtrl.clear();
+                          setState(() => _workloadQuery = '');
+                        },
+                      )
+                    : null,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              ),
+              onChanged: (v) => setState(() => _workloadQuery = v),
+            ),
           ),
-          child: Wrap(
-            spacing: 20,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _LegendPill(
-                color: AppColors.alertRed,
-                bg: AppColors.alertRedTint,
-                label: '$overloadedCount Overloaded',
-              ),
-              _LegendPill(
-                color: AppColors.primary,
-                bg: AppColors.primarySoft,
-                label:
-                    '${rows.length - overloadedCount - hasRoomCount} Balanced',
-              ),
-              _LegendPill(
-                color: AppColors.emerald,
-                bg: AppColors.emeraldTint,
-                label: '$hasRoomCount Has room',
-              ),
-              Text(
-                'Team avg: ${avgOpen.toStringAsFixed(1)} open tasks/person',
-                style: AppTypography.tabular(
-                  const TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textMuted,
-                  ),
+          PopupMenuButton<String>(
+            tooltip: 'Filter workload table',
+            onSelected: (value) {
+              setState(() {
+                switch (value) {
+                  case 'clear':
+                    _workloadLevelFilter = null;
+                    _workloadOverdueOnly = false;
+                  case 'overloaded':
+                    _workloadLevelFilter =
+                        _workloadLevelFilter == _LoadLevel.overloaded
+                            ? null
+                            : _LoadLevel.overloaded;
+                  case 'balanced':
+                    _workloadLevelFilter =
+                        _workloadLevelFilter == _LoadLevel.balanced
+                            ? null
+                            : _LoadLevel.balanced;
+                  case 'hasRoom':
+                    _workloadLevelFilter =
+                        _workloadLevelFilter == _LoadLevel.hasRoom
+                            ? null
+                            : _LoadLevel.hasRoom;
+                  case 'overdueOnly':
+                    _workloadOverdueOnly = !_workloadOverdueOnly;
+                }
+              });
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'overloaded',
+                child: Text(
+                  _workloadLevelFilter == _LoadLevel.overloaded
+                      ? '✓ Overloaded'
+                      : 'Overloaded',
                 ),
               ),
+              PopupMenuItem(
+                value: 'balanced',
+                child: Text(
+                  _workloadLevelFilter == _LoadLevel.balanced
+                      ? '✓ Balanced'
+                      : 'Balanced',
+                ),
+              ),
+              PopupMenuItem(
+                value: 'hasRoom',
+                child: Text(
+                  _workloadLevelFilter == _LoadLevel.hasRoom
+                      ? '✓ Has room'
+                      : 'Has room',
+                ),
+              ),
+              const PopupMenuDivider(),
+              PopupMenuItem(
+                value: 'overdueOnly',
+                child: Text(
+                  _workloadOverdueOnly
+                      ? '✓ Has overdue tasks'
+                      : 'Has overdue tasks',
+                ),
+              ),
+              if (activeFilterCount > 0) ...[
+                const PopupMenuDivider(),
+                const PopupMenuItem(
+                  value: 'clear',
+                  child: Text(
+                    'Clear filters',
+                    style: TextStyle(color: AppColors.alertRed),
+                  ),
+                ),
+              ],
             ],
-          ),
-        ),
-        const SizedBox(height: 16),
-
-        _ReportCard(
-          title: 'Workload by Person',
-          subtitle: 'Click any count to view that person\'s tasks',
-          child: Column(
-            children: [
-              if (widget.isDesktop)
-                Container(
-                  color: AppColors.surfaceSubtle,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  child: const Row(
-                    children: [
-                      Expanded(flex: 4, child: _ColHead('PERSON')),
-                      Expanded(flex: 3, child: _ColHead('CAPACITY')),
-                      SizedBox(
-                          width: 72,
-                          child: _ColHead('OPEN', align: TextAlign.right)),
-                      SizedBox(
-                          width: 82,
-                          child: _ColHead('OVERDUE', align: TextAlign.right)),
-                      SizedBox(
-                          width: 88,
-                          child: _ColHead('COMPLETED', align: TextAlign.right)),
-                      SizedBox(
-                          width: 86,
-                          child: _ColHead('TIME SPENT', align: TextAlign.right)),
-                    ],
-                  ),
+            child: Container(
+              height: 34,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: activeFilterCount > 0
+                    ? AppColors.primarySoft
+                    : AppColors.surface,
+                borderRadius: BorderRadius.circular(1),
+                border: Border.all(
+                  color: activeFilterCount > 0
+                      ? AppColors.primary.withValues(alpha: 0.4)
+                      : AppColors.border,
                 ),
-              if (widget.isDesktop) const Divider(),
-              ...rows.map((r) {
-                final isLast = r == rows.last;
-                final level = levelFor(r);
-                return Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 12),
-                      child: widget.isDesktop
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.filter_list_rounded,
+                    size: 16,
+                    color: activeFilterCount > 0
+                        ? AppColors.primary
+                        : AppColors.textSecondary,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    activeFilterCount > 0
+                        ? 'Filter ($activeFilterCount)'
+                        : 'Filter',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: activeFilterCount > 0
+                          ? AppColors.primary
+                          : AppColors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          if (widget.isDesktop)
+            Container(
+              color: AppColors.surfaceSubtle,
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: const Row(
+                children: [
+                  Expanded(flex: 4, child: _ColHead('PERSON')),
+                  Expanded(flex: 3, child: _ColHead('CAPACITY')),
+                  SizedBox(
+                      width: 72,
+                      child: _ColHead('OPEN', align: TextAlign.right)),
+                  SizedBox(
+                      width: 82,
+                      child: _ColHead('OVERDUE', align: TextAlign.right)),
+                  SizedBox(
+                      width: 88,
+                      child: _ColHead('COMPLETED', align: TextAlign.right)),
+                  SizedBox(
+                      width: 86,
+                      child: _ColHead('TIME SPENT', align: TextAlign.right)),
+                ],
+              ),
+            ),
+          if (widget.isDesktop) const Divider(),
+          if (filteredRows.isEmpty)
+            const _EmptyNote('No team members match your search or filters.')
+          else
+            ...filteredRows.map((r) {
+              final isLast = r == filteredRows.last;
+              final level = levelFor(r);
+              return Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 12),
+                    child: widget.isDesktop
                           ? Row(
                               children: [
                                 Expanded(
@@ -864,10 +981,8 @@ class _ReportsPanelState extends State<ReportsPanel> {
                   ],
                 );
               }),
-            ],
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 

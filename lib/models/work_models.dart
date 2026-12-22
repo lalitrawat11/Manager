@@ -233,7 +233,8 @@ class TaskComment {
     required this.createdAt,
     this.updatedAt,
     required this.deltaJson,
-  });
+    List<AttachedDocument>? attachments,
+  }) : attachments = attachments ?? [];
 
   final String id;
   final String authorName;
@@ -241,6 +242,7 @@ class TaskComment {
   final DateTime createdAt;
   DateTime? updatedAt;
   List<dynamic> deltaJson;
+  List<AttachedDocument> attachments;
 }
 
 class WorkTask {
@@ -261,7 +263,6 @@ class WorkTask {
     required this.createdAt,
     required this.updatedAt,
     required this.dueDate,
-    required this.isOverdue,
     required this.version,
     List<TeamMember>? collaborators,
     List<TaskComment>? comments,
@@ -282,17 +283,23 @@ class WorkTask {
   final String assignee;
   TaskStatus status;
   TaskPriority priority;
-  final int elapsedMinutes;
+  int elapsedMinutes;
   final DateTime createdAt;
   DateTime updatedAt;
-  final DateTime dueDate;
-  final bool isOverdue;
+  DateTime dueDate;
   int version;
   final List<TeamMember> collaborators;
   final List<TaskComment> comments;
   final List<AttachedDocument> attachments;
 
   bool get isSiteTask => siteId != null;
+
+  bool get isOverdue {
+    if (status == TaskStatus.done) return false;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return dueDate.isBefore(today);
+  }
 
   bool get isDueToday {
     final now = DateTime.now();
@@ -302,6 +309,9 @@ class WorkTask {
   }
 
   bool get isOpen => status != TaskStatus.done;
+
+  int get totalAttachmentCount =>
+      comments.fold<int>(0, (sum, c) => sum + c.attachments.length);
 }
 
 String commentPlainText(TaskComment comment) {
@@ -312,15 +322,6 @@ String commentPlainText(TaskComment comment) {
     }
   }
   return buf.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
-}
-
-String formatDurationHm(int totalMinutes) {
-  if (totalMinutes <= 0) return '0m';
-  final h = totalMinutes ~/ 60;
-  final m = totalMinutes % 60;
-  if (h == 0) return '${m}m';
-  if (m == 0) return '${h}h';
-  return '${h}h ${m}m';
 }
 
 class AttachedDocument {
@@ -757,7 +758,6 @@ class MockSeedData {
           now.subtract(Duration(days: 2 + (index % 14), hours: index % 8));
       final updatedAt =
           now.subtract(Duration(minutes: 20 + (index * 17) % 600));
-      final isOverdue = status != TaskStatus.done && dueOffset < 0;
 
       final sampleAttachments = index < 6
           ? [
@@ -782,6 +782,7 @@ class MockSeedData {
           authorName: helper1.name,
           authorInitials: helper1.initials,
           createdAt: now.subtract(Duration(hours: 5 + (index % 12))),
+          attachments: sampleAttachments,
           deltaJson: [
             {'insert': 'Initial check completed for '},
             {
@@ -839,11 +840,9 @@ class MockSeedData {
         createdAt: createdAt,
         updatedAt: updatedAt,
         dueDate: dueDate,
-        isOverdue: isOverdue,
         version: 1 + (index % 4),
         collaborators: peopleWorking,
         comments: seededComments,
-        attachments: sampleAttachments,
       );
     });
 
