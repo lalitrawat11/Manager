@@ -45,16 +45,26 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		employeeID   *string
 		username     string
 		email        string
+		fullName     string
+		designation  *string
 		passwordHash string
 		isActive     bool
 	)
 
 	err := h.DB.QueryRow(r.Context(), `
-		SELECT user_id::text, employee_id::text, username, email, password_hash, is_active
-		FROM wms.users
-		WHERE lower(email) = $1 OR lower(username) = $1
+		SELECT u.user_id::text,
+		       u.employee_id::text,
+		       u.username,
+		       u.email,
+		       COALESCE(NULLIF(trim(concat(e.first_name, ' ', e.last_name)), ''), u.username),
+		       e.designation,
+		       u.password_hash,
+		       u.is_active
+		FROM wms.users u
+		LEFT JOIN wms.employees e ON e.employee_id = u.employee_id
+		WHERE lower(u.email) = $1 OR lower(u.username) = $1
 		LIMIT 1
-	`, ident).Scan(&userID, &employeeID, &username, &email, &passwordHash, &isActive)
+	`, ident).Scan(&userID, &employeeID, &username, &email, &fullName, &designation, &passwordHash, &isActive)
 	if err == pgx.ErrNoRows {
 		WriteError(w, http.StatusUnauthorized, "invalid credentials")
 		return
@@ -120,7 +130,8 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 			EmployeeID:  employeeID,
 			Username:    username,
 			Email:       email,
-			FullName:    username,
+			FullName:    fullName,
+			Designation: designation,
 			Roles:       roles,
 			Permissions: perms,
 		},

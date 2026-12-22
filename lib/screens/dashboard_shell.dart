@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import '../models/work_models.dart';
 import '../services/api_client.dart';
@@ -93,6 +94,7 @@ class _DashboardShellState extends State<DashboardShell> {
 
   bool get _isLiveApi => widget.apiClient != null && widget.session != null;
   bool _loadingServer = false;
+  Timer? _pollTimer;
 
   @override
   void initState() {
@@ -108,6 +110,12 @@ class _DashboardShellState extends State<DashboardShell> {
       _sites = [];
       _tasks = [];
       _loadFromServer();
+      _pollTimer = Timer.periodic(
+        const Duration(seconds: 15),
+        (_) {
+          if (mounted && !_loadingServer) _loadFromServer();
+        },
+      );
     } else {
       kWorkspaceMembers = List<TeamMember>.from(kDefaultMockMembers);
       final seed = MockSeedData.generateWorkspace();
@@ -115,6 +123,12 @@ class _DashboardShellState extends State<DashboardShell> {
       _sites = seed.sites;
       _tasks = seed.tasks;
     }
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadFromServer({bool showToast = false}) async {
@@ -258,12 +272,35 @@ class _DashboardShellState extends State<DashboardShell> {
       }).toList();
 
       if (!mounted) return;
+      final refreshedProject = _openedProject == null
+          ? null
+          : loadedProjects
+              .where((p) => p.id == _openedProject!.id)
+              .firstOrNull;
+      final refreshedSite = _openedSite == null
+          ? null
+          : loadedSites.where((s) => s.id == _openedSite!.id).firstOrNull;
+      final refreshedTask = _openedTask == null
+          ? null
+          : loadedTasks.where((t) => t.id == _openedTask!.id).firstOrNull;
+      if (refreshedTask != null && _openedTask != null) {
+        refreshedTask.comments
+          ..clear()
+          ..addAll(_openedTask!.comments);
+      }
+
       setState(() {
         _projects = loadedProjects;
         _sites = loadedSites;
         _tasks = loadedTasks;
+        if (_openedProject != null) _openedProject = refreshedProject;
+        if (_openedSite != null) _openedSite = refreshedSite;
+        if (_openedTask != null) _openedTask = refreshedTask;
         _lastPolledAt = DateTime.now();
       });
+      if (refreshedTask != null) {
+        unawaited(_loadTaskComments(refreshedTask));
+      }
       if (showToast) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -617,7 +654,13 @@ class _DashboardShellState extends State<DashboardShell> {
     if (_isLiveApi) {
       widget.apiClient!.patchTask(task.id, {
         'due_date': _formatIsoDate(newDueDate),
-      }).catchError((_) => <String, dynamic>{});
+      }).catchError((e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text('Update ETA failed: $e')));
+        }
+        return <String, dynamic>{};
+      });
     }
   }
 
@@ -1084,6 +1127,8 @@ class _DashboardShellState extends State<DashboardShell> {
               child: TaskDetailPanel(
                 task: task,
                 backLabel: _section.label,
+                currentUserName: _currentUser.name,
+                currentUserInitials: _currentUser.initials,
                 onBack: () => Navigator.of(ctx).pop(),
                 onOpenProject: () {
                   final proj = _projects.firstWhere((p) => p.id == task.projectId);
@@ -1368,6 +1413,8 @@ class _DashboardShellState extends State<DashboardShell> {
         onDeleteComment: (id) => _deleteComment(t, id),
         onDueDateChanged: (d) => _updateTaskDueDate(t, d),
         onElapsedMinutesChanged: (mins) => _updateTaskElapsedMinutes(t, mins),
+        currentUserName: _currentUser.name,
+        currentUserInitials: _currentUser.initials,
       );
     }
 

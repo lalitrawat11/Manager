@@ -27,6 +27,8 @@ class TaskDetailPanel extends StatefulWidget {
     this.onOpenProject,
     this.onOpenSite,
     this.backLabel = 'Tasks',
+    this.currentUserName = 'User',
+    this.currentUserInitials = 'U',
   });
 
   final WorkTask task;
@@ -49,6 +51,8 @@ class TaskDetailPanel extends StatefulWidget {
   final VoidCallback? onOpenProject;
   final VoidCallback? onOpenSite;
   final String backLabel;
+  final String currentUserName;
+  final String currentUserInitials;
 
   @override
   State<TaskDetailPanel> createState() => _TaskDetailPanelState();
@@ -154,7 +158,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
         fileName: file.name,
         sizeBytes: sizeBytes,
         mimeType: _inferMime(file.extension),
-        uploadedBy: 'Lalit Rawat',
+        uploadedBy: widget.currentUserName,
         uploadedAt: DateTime.now(),
         uploadState: UploadState.requestingUrl,
         progress: 0.2,
@@ -396,12 +400,12 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
         if (!_isComposerOpen)
           Row(
             children: [
-              const CircleAvatar(
+              CircleAvatar(
                 radius: 16,
                 backgroundColor: AppColors.primary,
                 child: Text(
-                  'LR',
-                  style: TextStyle(
+                  widget.currentUserInitials,
+                  style: const TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
                     color: Colors.white,
