@@ -293,6 +293,34 @@ class WorkTask {
   final List<AttachedDocument> attachments;
 
   bool get isSiteTask => siteId != null;
+
+  bool get isDueToday {
+    final now = DateTime.now();
+    return dueDate.year == now.year &&
+        dueDate.month == now.month &&
+        dueDate.day == now.day;
+  }
+
+  bool get isOpen => status != TaskStatus.done;
+}
+
+String commentPlainText(TaskComment comment) {
+  final buf = StringBuffer();
+  for (final op in comment.deltaJson) {
+    if (op is Map && op['insert'] is String) {
+      buf.write(op['insert'] as String);
+    }
+  }
+  return buf.toString().replaceAll(RegExp(r'\s+'), ' ').trim();
+}
+
+String formatDurationHm(int totalMinutes) {
+  if (totalMinutes <= 0) return '0m';
+  final h = totalMinutes ~/ 60;
+  final m = totalMinutes % 60;
+  if (h == 0) return '${m}m';
+  if (m == 0) return '${h}h';
+  return '${h}h ${m}m';
 }
 
 class AttachedDocument {
@@ -579,6 +607,14 @@ class MockSeedData {
             visitors: [vikram, rohan, lalit],
             loggedBy: 'Lalit Rawat',
           ),
+          SiteVisit(
+            id: 'visit-today-1',
+            visitedAt: DateTime(now.year, now.month, now.day, 15, 30),
+            purpose: 'Surge protector check & feeder-2 sign-off',
+            notes: 'Scheduled afternoon check with plant supervisor.',
+            visitors: [lalit, vikram, priya],
+            loggedBy: 'Priya Verma',
+          ),
         ],
       ),
       ProjectSite(
@@ -605,6 +641,22 @@ class MockSeedData {
             notes: 'LAN uplink ready; client approved weekend cutover window.',
             visitors: [rohan, aarav],
             loggedBy: 'Rohan Mehta',
+          ),
+          SiteVisit(
+            id: 'visit-today-2',
+            visitedAt: DateTime(now.year, now.month, now.day, 17, 0),
+            purpose: 'Live cutover dry-run & packet latency test',
+            notes: 'Verify telemetry uplink before final handover.',
+            visitors: [rohan, aarav],
+            loggedBy: 'Priya Verma',
+          ),
+          SiteVisit(
+            id: 'visit-upcoming-1',
+            visitedAt: DateTime(now.year, now.month, now.day + 2, 11, 0),
+            purpose: 'Client acceptance walkthrough',
+            notes: 'Bring signed commissioning report.',
+            visitors: [lalit, priya, rohan],
+            loggedBy: 'Lalit Rawat',
           ),
         ],
       ),
@@ -635,7 +687,7 @@ class MockSeedData {
           ),
           SiteVisit(
             id: 'visit-5',
-            visitedAt: now.subtract(const Duration(days: 4)),
+            visitedAt: now.subtract(const Duration(days: 11)),
             purpose: 'Live telemetry calibration check',
             notes: '2 of 3 feeders reporting cleanly; feeder-3 CT clamp needs replacement.',
             visitors: [vikram, neha],
@@ -654,7 +706,16 @@ class MockSeedData {
         clientName: 'Metro Controls Ltd',
         status: SiteStatus.onHold,
         assignedPeople: [priya, ananya],
-        visits: [],
+        visits: [
+          SiteVisit(
+            id: 'visit-upcoming-2',
+            visitedAt: DateTime(now.year, now.month, now.day + 4, 10, 30),
+            purpose: 'Pre-audit documentation & vault review',
+            notes: 'Confirm retention checklist with compliance lead.',
+            visitors: [priya, ananya, aarav],
+            loggedBy: 'Priya Verma',
+          ),
+        ],
       ),
     ];
 
@@ -745,8 +806,9 @@ class MockSeedData {
           createdAt: now.subtract(Duration(minutes: 35 + (index % 50))),
           deltaJson: [
             {
-              'insert':
-                  'Update logged — tested across Web & Mobile (उदाहरण: साइट अपडेट).\n'
+              'insert': index < 9
+                  ? '@${kWorkspaceMembers[index % 3].name} please review the latest site reading & approve before handover.\n'
+                  : 'Update logged — tested across Web & Mobile (उदाहरण: साइट अपडेट).\n'
             },
           ],
         ),
