@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import '../models/work_models.dart';
 import '../theme/app_theme.dart';
-// TODO(attendance): Uncomment AttendancePanel import once Attendance module is confirmed.
+// TODO(attendance): Uncomment AttendancePanel & KpiStrip imports once Attendance module is confirmed.
 // import '../widgets/attendance_panel.dart';
-import '../widgets/kpi_strip.dart';
+// import '../widgets/kpi_strip.dart';
+import '../widgets/home_panel.dart';
 import '../widgets/projects_panel.dart';
+import '../widgets/reports_panel.dart';
 import '../widgets/sites_panel.dart';
 import '../widgets/task_detail_panel.dart';
 import '../widgets/tasks_table_panel.dart';
@@ -13,7 +15,8 @@ enum NavSection {
   home('Home', Icons.home_outlined, Icons.home_rounded),
   projects('Projects', Icons.folder_outlined, Icons.folder_rounded),
   sites('Sites', Icons.location_on_outlined, Icons.location_on_rounded),
-  tasks('Tasks', Icons.view_kanban_outlined, Icons.view_kanban_rounded);
+  tasks('Tasks', Icons.view_kanban_outlined, Icons.view_kanban_rounded),
+  reports('Reports', Icons.bar_chart_outlined, Icons.bar_chart_rounded);
   // TODO(attendance): Uncomment once Attendance module is confirmed.
   // attendance('Attendance', Icons.schedule_outlined, Icons.schedule_rounded);
 
@@ -47,7 +50,31 @@ class _DashboardShellState extends State<DashboardShell> {
   ProjectSite? _openedSite;
   WorkTask? _openedTask;
   TaskStatus? _statusFilter;
+  String? _projectFilter;
+  bool _overdueOnly = false;
+  bool _openOnly = false;
+  String? _assigneeFilter;
   DateTime _lastPolledAt = DateTime.now();
+
+  void _openTasksFiltered({
+    String? projectCode,
+    TaskStatus? status,
+    bool overdueOnly = false,
+    bool openOnly = false,
+    String? assignee,
+  }) {
+    setState(() {
+      _section = NavSection.tasks;
+      _openedProject = null;
+      _openedSite = null;
+      _openedTask = null;
+      _projectFilter = projectCode;
+      _statusFilter = status;
+      _overdueOnly = overdueOnly;
+      _openOnly = openOnly;
+      _assigneeFilter = assignee;
+    });
+  }
 
   @override
   void initState() {
@@ -807,7 +834,18 @@ class _DashboardShellState extends State<DashboardShell> {
 
     switch (_section) {
       case NavSection.home:
-        return _buildHomePage(pad: pad, isDesktop: isDesktop);
+        return HomePanel(
+          currentUser: _currentUser,
+          currentRole: _currentRole,
+          projects: _visibleProjects,
+          sites: _visibleSites,
+          tasks: _visibleTasks,
+          isDesktop: isDesktop,
+          onOpenTask: (t) => _openTaskPage(t, isDesktop: isDesktop),
+          onOpenSite: (s) => _openSitePage(s, isDesktop: isDesktop),
+          onOpenTasksFiltered: _openTasksFiltered,
+          onAddVisit: _addSiteVisit,
+        );
 
       case NavSection.projects:
         return Padding(
@@ -845,205 +883,31 @@ class _DashboardShellState extends State<DashboardShell> {
             selectedTaskId: _openedTask?.id,
             statusFilter: _statusFilter,
             onStatusFilterChanged: (s) => setState(() => _statusFilter = s),
+            projectFilter: _projectFilter,
+            onProjectFilterChanged: (p) => setState(() => _projectFilter = p),
+            overdueOnly: _overdueOnly,
+            onOverdueOnlyChanged: (v) => setState(() => _overdueOnly = v),
+            openOnly: _openOnly,
+            onOpenOnlyChanged: (v) => setState(() => _openOnly = v),
+            assigneeFilter: _assigneeFilter,
+            onAssigneeFilterChanged: (a) => setState(() => _assigneeFilter = a),
             onSelectTask: (t) => _openTaskPage(t, isDesktop: isDesktop),
             onUpdateTaskStatus: _updateTaskStatus,
             onCreateTask: _createTask,
           ),
         );
+
+      case NavSection.reports:
+        return ReportsPanel(
+          projects: _visibleProjects,
+          sites: _visibleSites,
+          tasks: _visibleTasks,
+          isDesktop: isDesktop,
+          onOpenSite: (s) => _openSitePage(s, isDesktop: isDesktop),
+          onOpenProject: (p) => _openProjectPage(p, isDesktop: isDesktop),
+          onOpenTasksFiltered: _openTasksFiltered,
+        );
     }
-  }
-
-  Widget _buildHomePage({
-    required EdgeInsets pad,
-    required bool isDesktop,
-  }) {
-    final tasks = _visibleTasks;
-    final inProgressCount =
-        tasks.where((t) => t.status == TaskStatus.inProgress).length;
-    final overdueCount = tasks.where((t) => t.isOverdue).length;
-    final blockedCount =
-        tasks.where((t) => t.status == TaskStatus.blocked).length;
-    final inReviewCount =
-        tasks.where((t) => t.status == TaskStatus.inReview).length;
-    final completedTasks =
-        tasks.where((t) => t.status == TaskStatus.done).toList();
-    final avgMinutes = completedTasks.isEmpty
-        ? 0
-        : completedTasks.fold<int>(0, (sum, t) => sum + t.elapsedMinutes) ~/
-            completedTasks.length;
-
-    final topTasks =
-        tasks.where((t) => t.status != TaskStatus.done).take(7).toList();
-
-    return SingleChildScrollView(
-      padding: pad,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1220),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // TODO(attendance): Re-enable CheckInHeroCard here once Attendance is confirmed.
-
-              KpiHighlightRow(
-                inProgressCount: inProgressCount,
-                overdueCount: overdueCount,
-                blockedCount: blockedCount,
-                inReviewCount: inReviewCount,
-                completedCount: completedTasks.length,
-                totalTasks: tasks.length,
-                avgCompletionMinutes: avgMinutes,
-                onTapInProgress: () => setState(() {
-                  _statusFilter = TaskStatus.inProgress;
-                  _section = NavSection.tasks;
-                }),
-                onTapOverdue: () => setState(() {
-                  _statusFilter = TaskStatus.blocked;
-                  _section = NavSection.tasks;
-                }),
-                onTapInReview: () => setState(() {
-                  _statusFilter = TaskStatus.inReview;
-                  _section = NavSection.tasks;
-                }),
-                onTapCompleted: () => setState(() {
-                  _statusFilter = TaskStatus.done;
-                  _section = NavSection.tasks;
-                }),
-              ),
-              const SizedBox(height: 22),
-
-              Container(
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(1),
-                  border: Border.all(color: AppColors.border),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
-                      child: Row(
-                        children: [
-                          const Expanded(
-                            child: Text(
-                              'My Active Tasks',
-                              style: TextStyle(
-                                fontSize: 15.5,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () =>
-                                setState(() => _section = NavSection.tasks),
-                            child: const Text('Open Board →'),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Divider(),
-                    ...topTasks.map(
-                      (task) => Column(
-                        children: [
-                          InkWell(
-                            onTap: () =>
-                                _openTaskPage(task, isDesktop: isDesktop),
-                            hoverColor: AppColors.rowHover,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 18, vertical: 13),
-                              child: Row(
-                                children: [
-                                  SizedBox(
-                                    width: 74,
-                                    child: Text(
-                                      task.code,
-                                      style: AppTypography.tabular(
-                                        const TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppColors.primary,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  Expanded(
-                                    child: Text(
-                                      task.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w500,
-                                        color: AppColors.textPrimary,
-                                      ),
-                                    ),
-                                  ),
-                                  if (isDesktop && task.siteName != null) ...[
-                                    const SizedBox(width: 10),
-                                    Container(
-                                      constraints:
-                                          const BoxConstraints(maxWidth: 160),
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 7, vertical: 3),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.emeraldTint,
-                                        borderRadius: BorderRadius.circular(1),
-                                      ),
-                                      child: Text(
-                                        task.siteName!,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppColors.emerald,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                  const SizedBox(width: 10),
-                                  JiraStatusLozenge(status: task.status),
-                                  if (isDesktop) ...[
-                                    const SizedBox(width: 16),
-                                    SizedBox(
-                                      width: 64,
-                                      child: Text(
-                                        formatShortDate(task.dueDate),
-                                        textAlign: TextAlign.right,
-                                        style: AppTypography.tabular(
-                                          TextStyle(
-                                            fontSize: 12.5,
-                                            color: task.isOverdue
-                                                ? AppColors.alertRed
-                                                : AppColors.textMuted,
-                                            fontWeight: task.isOverdue
-                                                ? FontWeight.w600
-                                                : FontWeight.w400,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ),
-                          if (task != topTasks.last) const Divider(),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 }
 

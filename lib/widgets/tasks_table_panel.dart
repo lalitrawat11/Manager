@@ -24,6 +24,14 @@ class TasksTablePanel extends StatefulWidget {
     required this.onUpdateTaskStatus,
     required this.onCreateTask,
     this.lockedProjectCode,
+    this.projectFilter,
+    this.onProjectFilterChanged,
+    this.overdueOnly = false,
+    this.onOverdueOnlyChanged,
+    this.openOnly = false,
+    this.onOpenOnlyChanged,
+    this.assigneeFilter,
+    this.onAssigneeFilterChanged,
   });
 
   final List<WorkTask> tasks;
@@ -43,6 +51,14 @@ class TasksTablePanel extends StatefulWidget {
     String? siteId,
   }) onCreateTask;
   final String? lockedProjectCode;
+  final String? projectFilter;
+  final ValueChanged<String?>? onProjectFilterChanged;
+  final bool overdueOnly;
+  final ValueChanged<bool>? onOverdueOnlyChanged;
+  final bool openOnly;
+  final ValueChanged<bool>? onOpenOnlyChanged;
+  final String? assigneeFilter;
+  final ValueChanged<String?>? onAssigneeFilterChanged;
 
   @override
   State<TasksTablePanel> createState() => _TasksTablePanelState();
@@ -59,6 +75,22 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
   bool _sortAsc = true;
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.projectFilter != null) {
+      _projectFilter = widget.projectFilter!;
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant TasksTablePanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.projectFilter != oldWidget.projectFilter) {
+      _projectFilter = widget.projectFilter ?? 'ALL';
+    }
+  }
+
+  @override
   void dispose() {
     _searchCtrl.dispose();
     super.dispose();
@@ -68,6 +100,17 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
     final q = _searchQuery.trim().toLowerCase();
     final filtered = widget.tasks.where((t) {
       if (widget.statusFilter != null && t.status != widget.statusFilter) {
+        return false;
+      }
+      if (widget.overdueOnly && !t.isOverdue) {
+        return false;
+      }
+      if (widget.openOnly && t.status == TaskStatus.done) {
+        return false;
+      }
+      if (widget.assigneeFilter != null &&
+          t.assignee != widget.assigneeFilter &&
+          !t.collaborators.any((m) => m.name == widget.assigneeFilter)) {
         return false;
       }
       if (_projectFilter != 'ALL' && t.projectCode != _projectFilter) {
@@ -464,7 +507,11 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                       )
                       .toList(),
                   onChanged: (v) {
-                    if (v != null) setState(() => _projectFilter = v);
+                    if (v != null) {
+                      setState(() => _projectFilter = v);
+                      widget.onProjectFilterChanged
+                          ?.call(v == 'ALL' ? null : v);
+                    }
                   },
                 ),
               ),
@@ -472,6 +519,39 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
               InputChip(
                 label: Text('Status: ${widget.statusFilter!.label}'),
                 onDeleted: () => widget.onStatusFilterChanged(null),
+                backgroundColor: AppColors.primarySoft,
+                labelStyle: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primary,
+                ),
+              ),
+            if (widget.overdueOnly)
+              InputChip(
+                label: const Text('Overdue only'),
+                onDeleted: () => widget.onOverdueOnlyChanged?.call(false),
+                backgroundColor: AppColors.alertRedTint,
+                labelStyle: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.alertRed,
+                ),
+              ),
+            if (widget.openOnly)
+              InputChip(
+                label: const Text('Open tasks'),
+                onDeleted: () => widget.onOpenOnlyChanged?.call(false),
+                backgroundColor: AppColors.primarySoft,
+                labelStyle: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primary,
+                ),
+              ),
+            if (widget.assigneeFilter != null)
+              InputChip(
+                label: Text('Person: ${widget.assigneeFilter}'),
+                onDeleted: () => widget.onAssigneeFilterChanged?.call(null),
                 backgroundColor: AppColors.primarySoft,
                 labelStyle: const TextStyle(
                   fontSize: 12,
