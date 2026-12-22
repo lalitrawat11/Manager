@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import '../models/work_models.dart';
+import '../services/api_client.dart';
 import '../theme/app_theme.dart';
 // TODO(attendance): Uncomment AttendancePanel & KpiStrip imports once Attendance module is confirmed.
 // import '../widgets/attendance_panel.dart';
 // import '../widgets/kpi_strip.dart';
+import '../widgets/global_search_bar.dart';
 import '../widgets/home_panel.dart';
 import '../widgets/projects_panel.dart';
 import '../widgets/reports_panel.dart';
@@ -31,7 +33,16 @@ enum NavSection {
 /// - Projects -> Sites (with multiple Visits) -> Tasks (Site + In-house) are linked
 /// - Built-in Role Switcher (Admin / Manager / Employee) to preview RBAC live
 class DashboardShell extends StatefulWidget {
-  const DashboardShell({super.key});
+  const DashboardShell({
+    super.key,
+    this.apiClient,
+    this.session,
+    this.onSignOut,
+  });
+
+  final ApiClient? apiClient;
+  final AuthSession? session;
+  final VoidCallback? onSignOut;
 
   @override
   State<DashboardShell> createState() => _DashboardShellState();
@@ -56,6 +67,10 @@ class _DashboardShellState extends State<DashboardShell> {
   String? _assigneeFilter;
   DateTime _lastPolledAt = DateTime.now();
 
+  // Collapsible navbar state: starts hidden behind burger icon until opened/pinned
+  bool _isNavPinned = false;
+  bool _isNavOpen = false;
+
   void _openTasksFiltered({
     String? projectCode,
     TaskStatus? status,
@@ -76,16 +91,215 @@ class _DashboardShellState extends State<DashboardShell> {
     });
   }
 
+  bool get _isLiveApi => widget.apiClient != null && widget.session != null;
+  bool _loadingServer = false;
+
   @override
   void initState() {
     super.initState();
-    final seed = MockSeedData.generateWorkspace();
-    _projects = seed.projects;
-    _sites = seed.sites;
-    _tasks = seed.tasks;
+    if (_isLiveApi) {
+      final s = widget.session!;
+      _currentRole = s.isAdmin
+          ? OrgRole.admin
+          : s.isManager
+              ? OrgRole.manager
+              : OrgRole.employee;
+      _projects = [];
+      _sites = [];
+      _tasks = [];
+      _loadFromServer();
+    } else {
+      final seed = MockSeedData.generateWorkspace();
+      _projects = seed.projects;
+      _sites = seed.sites;
+      _tasks = seed.tasks;
+    }
   }
 
+  Future<void> _loadFromServer({bool showToast = false}) async {
+    final api = widget.apiClient;
+    if (api == null) return;
+    setState(() => _loadingServer = true);
+    try {
+      final rawProjects = await api.fetchProjects();
+      final rawSites = await api.fetchSites();
+      final rawTasks = await api.fetchTasks();
+
+      final loadedProjects = rawProjects.map((j) {
+        return ProjectItem(
+          id: j['project_id'] as String,
+          code: j['project_code'] as String,
+          name: j['project_name'] as String,
+          description: (j['description'] as String?) ?? '',
+          status: _parseProjectStatus(j['project_status'] as String?),
+          owner: _currentUser,
+          createdAt: DateTime.tryParse((j['created_at'] as String?) ?? '') ??
+              DateTime.now(),
+          dueDate: j['end_date'] != null
+              ? DateTime.tryParse(j['end_date'] as String)
+              : null,
+          members: [_currentUser],
+        );
+      }).toList();
+
+      final loadedSites = <ProjectSite>[];
+      for (final j in rawSites) {
+        final siteId = j['site_id'] as String;
+        final rawVisits = await api.fetchSiteVisits(siteId);
+        final visits = rawVisits.map((v) {
+          return SiteVisit(
+            id: v['visit_id'] as String,
+            visitedAt: DateTime.tryParse((v['visited_at'] as String?) ?? '') ??
+                DateTime.now(),
+            purpose: (v['purpose'] as String?) ?? '',
+            notes: v['notes'] as String?,
+            visitors: [_currentUser],
+            loggedBy: _currentUser.name,
+          );
+        }).toList();
+
+        loadedSites.add(
+          ProjectSite(
+            id: siteId,
+            projectId: j['project_id'] as String,
+            projectCode: (j['project_code'] as String?) ?? '',
+            projectName: (j['project_name'] as String?) ?? '',
+            code: j['site_code'] as String?,
+            name: j['site_name'] as String,
+            scheduledAt:
+                DateTime.tryParse((j['scheduled_at'] as String?) ?? '') ??
+                    DateTime.tryParse((j['created_at'] as String?) ?? '') ??
+                    DateTime.now(),
+            address: j['address'] as String?,
+            clientName: j['client_name'] as String?,
+            contactInfo: j['contact_info'] as String?,
+            status: _parseSiteStatus(j['site_status'] as String?),
+            assignedPeople: [_currentUser],
+            visits: visits,
+          ),
+        );
+      }
+
+      final loadedTasks = rawTasks.map((j) {
+        final now = DateTime.now();
+        return WorkTask(
+          id: j['task_id'] as String,
+          code: j['task_code'] as String,
+          projectId: j['project_id'] as String,
+          projectCode: (j['project_code'] as String?) ?? '',
+          projectName: (j['project_name'] as String?) ?? '',
+          siteId: j['site_id'] as String?,
+          siteName: j['site_name'] as String?,
+          title: j['title'] as String,
+          description: (j['description'] as String?) ?? '',
+          assignee: _currentUser.name,
+          status: _parseTaskStatus(j['task_status'] as String?),
+          priority: _parseTaskPriority(j['priority'] as String?),
+          elapsedMinutes: (j['elapsed_minutes'] as int?) ?? 0,
+          createdAt:
+              DateTime.tryParse((j['created_at'] as String?) ?? '') ?? now,
+          updatedAt:
+              DateTime.tryParse((j['updated_at'] as String?) ?? '') ?? now,
+          dueDate: j['due_date'] != null
+              ? (DateTime.tryParse(j['due_date'] as String) ?? now)
+              : now.add(const Duration(days: 3)),
+          version: (j['version'] as int?) ?? 1,
+          collaborators: [_currentUser],
+        );
+      }).toList();
+
+      if (!mounted) return;
+      setState(() {
+        _projects = loadedProjects;
+        _sites = loadedSites;
+        _tasks = loadedTasks;
+        _lastPolledAt = DateTime.now();
+      });
+      if (showToast) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Synced with PostgreSQL server.'),
+            duration: Duration(seconds: 1),
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Sync failed: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _loadingServer = false);
+    }
+  }
+
+  ProjectStatus _parseProjectStatus(String? s) => switch (s) {
+        'active' => ProjectStatus.active,
+        'on_hold' => ProjectStatus.onHold,
+        'completed' => ProjectStatus.completed,
+        _ => ProjectStatus.planned,
+      };
+
+  SiteStatus _parseSiteStatus(String? s) => switch (s) {
+        'on_hold' || 'suspended' => SiteStatus.onHold,
+        'completed' => SiteStatus.completed,
+        _ => SiteStatus.active,
+      };
+
+  TaskStatus _parseTaskStatus(String? s) => switch (s) {
+        'in_progress' => TaskStatus.inProgress,
+        'blocked' => TaskStatus.blocked,
+        'in_review' => TaskStatus.inReview,
+        'completed' => TaskStatus.done,
+        _ => TaskStatus.todo,
+      };
+
+  String _toApiTaskStatus(TaskStatus s) => switch (s) {
+        TaskStatus.todo => 'open',
+        TaskStatus.inProgress => 'in_progress',
+        TaskStatus.blocked => 'blocked',
+        TaskStatus.inReview => 'in_review',
+        TaskStatus.done => 'completed',
+      };
+
+  TaskPriority _parseTaskPriority(String? s) => switch (s) {
+        'low' => TaskPriority.low,
+        'high' => TaskPriority.high,
+        'critical' || 'urgent' => TaskPriority.urgent,
+        _ => TaskPriority.medium,
+      };
+
+  String _toApiPriority(TaskPriority p) => switch (p) {
+        TaskPriority.low => 'low',
+        TaskPriority.medium => 'medium',
+        TaskPriority.high => 'high',
+        TaskPriority.urgent => 'critical',
+      };
+
+  String _toApiProjectStatus(ProjectStatus s) => switch (s) {
+        ProjectStatus.planned => 'planned',
+        ProjectStatus.active => 'active',
+        ProjectStatus.onHold => 'on_hold',
+        ProjectStatus.completed => 'completed',
+      };
+
+  String _formatIsoDate(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
   TeamMember get _currentUser {
+    if (_isLiveApi) {
+      final s = widget.session!;
+      final parts = s.fullName.trim().split(RegExp(r'\s+'));
+      final initials = parts.length >= 2
+          ? '${parts.first[0]}${parts.last[0]}'.toUpperCase()
+          : s.username.substring(0, s.username.length >= 2 ? 2 : 1).toUpperCase();
+      return TeamMember(
+        name: s.fullName,
+        initials: initials,
+        role: _currentRole.label,
+        orgRole: _currentRole,
+      );
+    }
     return switch (_currentRole) {
       OrgRole.admin => kWorkspaceMembers[0], // Lalit Rawat (Admin)
       OrgRole.manager => kWorkspaceMembers[1], // Priya Verma (Manager)
@@ -132,6 +346,10 @@ class _DashboardShellState extends State<DashboardShell> {
   }
 
   void _refreshPoll() {
+    if (_isLiveApi) {
+      _loadFromServer(showToast: true);
+      return;
+    }
     setState(() => _lastPolledAt = DateTime.now());
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
@@ -160,6 +378,22 @@ class _DashboardShellState extends State<DashboardShell> {
       members: members.isEmpty ? [_currentUser] : members,
     );
     setState(() => _projects = [project, ..._projects]);
+    if (_isLiveApi) {
+      widget.apiClient!
+          .createProject(
+            projectCode: code,
+            projectName: name,
+            description: description,
+            projectStatus: _toApiProjectStatus(status),
+          )
+          .then((_) => _loadFromServer())
+          .catchError((e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text('Create project failed: $e')));
+        }
+      });
+    }
   }
 
   void _toggleProjectMember(ProjectItem project, TeamMember member) {
@@ -199,6 +433,29 @@ class _DashboardShellState extends State<DashboardShell> {
       assignedPeople: assignedPeople,
     );
     setState(() => _sites = [site, ..._sites]);
+    if (_isLiveApi) {
+      final generatedCode = (code != null && code.trim().isNotEmpty)
+          ? code.trim()
+          : 'SITE-${DateTime.now().millisecondsSinceEpoch % 100000}';
+      widget.apiClient!
+          .createSite({
+            'project_id': proj.id,
+            'site_code': generatedCode,
+            'site_name': name,
+            'address': address,
+            'client_name': clientName,
+            'contact_info': contactInfo,
+            'scheduled_at': scheduledAt.toUtc().toIso8601String(),
+            'site_status': 'active',
+          })
+          .then((_) => _loadFromServer())
+          .catchError((e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text('Create site failed: $e')));
+        }
+      });
+    }
   }
 
   void _toggleSiteMember(ProjectSite site, TeamMember member) {
@@ -227,6 +484,22 @@ class _DashboardShellState extends State<DashboardShell> {
       loggedBy: _currentUser.name,
     );
     setState(() => site.visits.insert(0, visit));
+    if (_isLiveApi) {
+      widget.apiClient!
+          .createSiteVisit(
+            siteId: site.id,
+            visitedAt: visitedAt,
+            purpose: purpose,
+            notes: notes,
+          )
+          .then((_) => _loadFromServer())
+          .catchError((e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text('Save visit failed: $e')));
+        }
+      });
+    }
   }
 
   void _updateTaskStatus(WorkTask task, TaskStatus status) {
@@ -235,6 +508,11 @@ class _DashboardShellState extends State<DashboardShell> {
       task.updatedAt = DateTime.now();
       task.version += 1;
     });
+    if (_isLiveApi) {
+      widget.apiClient!.patchTask(task.id, {
+        'task_status': _toApiTaskStatus(status),
+      }).catchError((_) => <String, dynamic>{});
+    }
   }
 
   void _updateTaskPriority(WorkTask task, TaskPriority priority) {
@@ -243,6 +521,37 @@ class _DashboardShellState extends State<DashboardShell> {
       task.updatedAt = DateTime.now();
       task.version += 1;
     });
+    if (_isLiveApi) {
+      widget.apiClient!.patchTask(task.id, {
+        'priority': _toApiPriority(priority),
+      }).catchError((_) => <String, dynamic>{});
+    }
+  }
+
+  void _updateTaskDueDate(WorkTask task, DateTime newDueDate) {
+    setState(() {
+      task.dueDate = newDueDate;
+      task.updatedAt = DateTime.now();
+      task.version += 1;
+    });
+    if (_isLiveApi) {
+      widget.apiClient!.patchTask(task.id, {
+        'due_date': _formatIsoDate(newDueDate),
+      }).catchError((_) => <String, dynamic>{});
+    }
+  }
+
+  void _updateTaskElapsedMinutes(WorkTask task, int newElapsedMinutes) {
+    setState(() {
+      task.elapsedMinutes = newElapsedMinutes;
+      task.updatedAt = DateTime.now();
+      task.version += 1;
+    });
+    if (_isLiveApi) {
+      widget.apiClient!
+          .updateTaskTime(taskId: task.id, totalMinutes: newElapsedMinutes)
+          .catchError((_) => newElapsedMinutes);
+    }
   }
 
   void _toggleCollaborator(WorkTask task, TeamMember member) {
@@ -257,7 +566,11 @@ class _DashboardShellState extends State<DashboardShell> {
     });
   }
 
-  void _addComment(WorkTask task, List<dynamic> deltaJson) {
+  void _addComment(
+    WorkTask task,
+    List<dynamic> deltaJson,
+    List<AttachedDocument> attachments,
+  ) {
     final now = DateTime.now();
     setState(() {
       task.comments.insert(
@@ -268,6 +581,7 @@ class _DashboardShellState extends State<DashboardShell> {
           authorInitials: _currentUser.initials,
           createdAt: now,
           deltaJson: deltaJson,
+          attachments: attachments,
         ),
       );
       task.updatedAt = now;
@@ -276,12 +590,17 @@ class _DashboardShellState extends State<DashboardShell> {
   }
 
   void _updateComment(
-      WorkTask task, String commentId, List<dynamic> deltaJson) {
+    WorkTask task,
+    String commentId,
+    List<dynamic> deltaJson,
+    List<AttachedDocument> attachments,
+  ) {
     final now = DateTime.now();
     setState(() {
       final idx = task.comments.indexWhere((c) => c.id == commentId);
       if (idx != -1) {
         task.comments[idx].deltaJson = deltaJson;
+        task.comments[idx].attachments = attachments;
         task.comments[idx].updatedAt = now;
         task.updatedAt = now;
         task.version += 1;
@@ -336,11 +655,30 @@ class _DashboardShellState extends State<DashboardShell> {
       createdAt: now,
       updatedAt: now,
       dueDate: now.add(const Duration(days: 3)),
-      isOverdue: false,
       version: 1,
       collaborators: [owner],
     );
     setState(() => _tasks = [newTask, ..._tasks]);
+    if (_isLiveApi) {
+      widget.apiClient!
+          .createTask({
+            'project_id': proj.id,
+            if (site != null) 'site_id': site.id,
+            'task_code': newTask.code,
+            'title': title,
+            'description': newTask.description,
+            'priority': _toApiPriority(priority),
+            'task_status': _toApiTaskStatus(status),
+            'due_date': _formatIsoDate(newTask.dueDate),
+          })
+          .then((_) => _loadFromServer())
+          .catchError((e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text('Create task failed: $e')));
+        }
+      });
+    }
   }
 
   void _openProjectPage(ProjectItem project, {required bool isDesktop}) {
@@ -544,25 +882,24 @@ class _DashboardShellState extends State<DashboardShell> {
                   _toggleCollaborator(task, m);
                   setPageState(() {});
                 },
-                onAddComment: (ops) {
-                  _addComment(task, ops);
+                onAddComment: (ops, files) {
+                  _addComment(task, ops, files);
                   setPageState(() {});
                 },
-                onUpdateComment: (id, ops) {
-                  _updateComment(task, id, ops);
+                onUpdateComment: (id, ops, files) {
+                  _updateComment(task, id, ops, files);
                   setPageState(() {});
                 },
                 onDeleteComment: (id) {
                   _deleteComment(task, id);
                   setPageState(() {});
                 },
-                onAddAttachment: (att) {
-                  setState(() => task.attachments.insert(0, att));
+                onDueDateChanged: (d) {
+                  _updateTaskDueDate(task, d);
                   setPageState(() {});
                 },
-                onRemoveAttachment: (id) {
-                  setState(
-                      () => task.attachments.removeWhere((a) => a.id == id));
+                onElapsedMinutesChanged: (mins) {
+                  _updateTaskElapsedMinutes(task, mins);
                   setPageState(() {});
                 },
               ),
@@ -581,24 +918,110 @@ class _DashboardShellState extends State<DashboardShell> {
         final mainPage = _buildMainSection(isDesktop: isDesktop);
 
         if (isDesktop) {
+          void selectSection(NavSection s) {
+            setState(() {
+              _section = s;
+              _openedProject = null;
+              _openedSite = null;
+              _openedTask = null;
+              if (!_isNavPinned) _isNavOpen = false;
+            });
+          }
+
           return Scaffold(
             backgroundColor: AppColors.pageBg,
-            body: Row(
+            body: Stack(
               children: [
-                _JiraSidebar(
-                  selected: _section,
-                  currentUser: _currentUser,
-                  currentRole: _currentRole,
-                  onSwitchRole: _switchRole,
-                  onSelect: (s) => setState(() {
-                    _section = s;
-                    _openedProject = null;
-                    _openedSite = null;
-                    _openedTask = null;
-                  }),
+                Row(
+                  children: [
+                    if (_isNavPinned) ...[
+                      _JiraSidebar(
+                        selected: _section,
+                        isPinned: true,
+                        onTogglePin: () => setState(() {
+                          _isNavPinned = false;
+                          _isNavOpen = false;
+                        }),
+                        onSelect: selectSection,
+                      ),
+                      const VerticalDivider(width: 1),
+                    ],
+                    Expanded(
+                      child: Column(
+                        children: [
+                          _CleanTopBar(
+                            section: _section,
+                            showBurger: !_isNavPinned,
+                            isNavOpen: _isNavOpen,
+                            onToggleNav: () =>
+                                setState(() => _isNavOpen = !_isNavOpen),
+                            lastPolledAt: _lastPolledAt,
+                            onRefresh: _refreshPoll,
+                            currentUser: _currentUser,
+                            currentRole: _currentRole,
+                            onSwitchRole: _switchRole,
+                            onSignOut: widget.onSignOut,
+                            searchBar: GlobalSearchBar(
+                              projects: _visibleProjects,
+                              sites: _visibleSites,
+                              tasks: _visibleTasks,
+                              onOpenProject: (p) =>
+                                  _openProjectPage(p, isDesktop: true),
+                              onOpenSite: (s) =>
+                                  _openSitePage(s, isDesktop: true),
+                              onOpenTask: (t) =>
+                                  _openTaskPage(t, isDesktop: true),
+                              onSelectPerson: (m) => _openTasksFiltered(
+                                assignee: m.name,
+                                openOnly: false,
+                                overdueOnly: false,
+                              ),
+                            ),
+                          ),
+                          const Divider(),
+                          if (_loadingServer)
+                            const LinearProgressIndicator(minHeight: 2),
+                          Expanded(child: _buildDesktopBody(mainPage)),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                const VerticalDivider(width: 1),
-                Expanded(child: _buildDesktopBody(mainPage)),
+                // Overlay navbar when unpinned and opened via burger icon
+                if (!_isNavPinned && _isNavOpen) ...[
+                  Positioned.fill(
+                    child: GestureDetector(
+                      onTap: () => setState(() => _isNavOpen = false),
+                      child: Container(
+                        color: Colors.black.withValues(alpha: 0.18),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: 0,
+                    bottom: 0,
+                    left: 0,
+                    child: Material(
+                      elevation: 8,
+                      color: AppColors.sidebarBg,
+                      child: Row(
+                        children: [
+                          _JiraSidebar(
+                            selected: _section,
+                            isPinned: false,
+                            onTogglePin: () => setState(() {
+                              _isNavPinned = true;
+                              _isNavOpen = false;
+                            }),
+                            onClose: () => setState(() => _isNavOpen = false),
+                            onSelect: selectSection,
+                          ),
+                          const VerticalDivider(width: 1),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           );
@@ -607,6 +1030,26 @@ class _DashboardShellState extends State<DashboardShell> {
         // Clean Mobile Layout
         return Scaffold(
           backgroundColor: AppColors.pageBg,
+          drawer: Drawer(
+            shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
+            child: SafeArea(
+              child: _JiraSidebar(
+                selected: _section,
+                isPinned: false,
+                showPinButton: false,
+                onTogglePin: () {},
+                onSelect: (s) {
+                  Navigator.of(context).pop();
+                  setState(() {
+                    _section = s;
+                    _openedProject = null;
+                    _openedSite = null;
+                    _openedTask = null;
+                  });
+                },
+              ),
+            ),
+          ),
           appBar: AppBar(
             backgroundColor: AppColors.surface,
             foregroundColor: AppColors.textPrimary,
@@ -616,27 +1059,27 @@ class _DashboardShellState extends State<DashboardShell> {
               preferredSize: Size.fromHeight(1),
               child: Divider(height: 1),
             ),
-            titleSpacing: 16,
+            titleSpacing: 0,
             title: Row(
               children: [
                 Container(
-                  width: 28,
-                  height: 28,
+                  width: 26,
+                  height: 26,
                   decoration: BoxDecoration(
                     color: AppColors.primary,
                     borderRadius: BorderRadius.circular(1),
                   ),
                   child: const Icon(Icons.layers_rounded,
-                      color: Colors.white, size: 17),
+                      color: Colors.white, size: 16),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     _section == NavSection.home ? 'WorkOps' : _section.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 17,
+                      fontSize: 16.5,
                       fontWeight: FontWeight.w700,
                       color: AppColors.textPrimary,
                     ),
@@ -645,73 +1088,26 @@ class _DashboardShellState extends State<DashboardShell> {
               ],
             ),
             actions: [
-              PopupMenuButton<OrgRole>(
-                tooltip: 'Switch role preview',
-                onSelected: _switchRole,
-                itemBuilder: (_) => OrgRole.values
-                    .map(
-                      (r) => PopupMenuItem(
-                        value: r,
-                        child: Text(
-                          r == _currentRole ? '✓ ${r.label}' : r.label,
-                          style: TextStyle(
-                            fontWeight: r == _currentRole
-                                ? FontWeight.w700
-                                : FontWeight.w400,
-                          ),
-                        ),
-                      ),
-                    )
-                    .toList(),
-                child: Container(
-                  margin: const EdgeInsets.symmetric(vertical: 12),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: AppColors.primarySoft,
-                    borderRadius: BorderRadius.circular(1),
-                  ),
-                  child: Text(
-                    _currentRole.label,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                ),
-              ),
               IconButton(
                 tooltip: 'Refresh',
                 onPressed: _refreshPoll,
                 icon: const Icon(Icons.refresh_rounded, size: 20),
               ),
+              Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: Center(
+                  child: _UserLoginMenu(
+                    currentUser: _currentUser,
+                    currentRole: _currentRole,
+                    onSwitchRole: _switchRole,
+                    onSignOut: widget.onSignOut,
+                    compact: true,
+                  ),
+                ),
+              ),
             ],
           ),
           body: mainPage,
-          bottomNavigationBar: Container(
-            decoration: const BoxDecoration(
-              border: Border(top: BorderSide(color: AppColors.border)),
-            ),
-            child: NavigationBar(
-              selectedIndex: _section.index,
-              height: 64,
-              backgroundColor: AppColors.surface,
-              indicatorColor: AppColors.primarySoft,
-              onDestinationSelected: (i) =>
-                  setState(() => _section = NavSection.values[i]),
-              destinations: NavSection.values
-                  .map(
-                    (s) => NavigationDestination(
-                      icon: Icon(s.icon, color: AppColors.textSecondary),
-                      selectedIcon:
-                          Icon(s.selectedIcon, color: AppColors.primary),
-                      label: s.label,
-                    ),
-                  )
-                  .toList(),
-            ),
-          ),
         );
       },
     );
@@ -741,12 +1137,11 @@ class _DashboardShellState extends State<DashboardShell> {
         onStatusChanged: (s) => _updateTaskStatus(t, s),
         onPriorityChanged: (p) => _updateTaskPriority(t, p),
         onToggleCollaborator: (m) => _toggleCollaborator(t, m),
-        onAddComment: (ops) => _addComment(t, ops),
-        onUpdateComment: (id, ops) => _updateComment(t, id, ops),
+        onAddComment: (ops, files) => _addComment(t, ops, files),
+        onUpdateComment: (id, ops, files) => _updateComment(t, id, ops, files),
         onDeleteComment: (id) => _deleteComment(t, id),
-        onAddAttachment: (att) => setState(() => t.attachments.insert(0, att)),
-        onRemoveAttachment: (id) =>
-            setState(() => t.attachments.removeWhere((a) => a.id == id)),
+        onDueDateChanged: (d) => _updateTaskDueDate(t, d),
+        onElapsedMinutesChanged: (mins) => _updateTaskElapsedMinutes(t, mins),
       );
     }
 
@@ -816,17 +1211,7 @@ class _DashboardShellState extends State<DashboardShell> {
       );
     }
 
-    return Column(
-      children: [
-        _CleanTopBar(
-          section: _section,
-          lastPolledAt: _lastPolledAt,
-          onRefresh: _refreshPoll,
-        ),
-        const Divider(),
-        Expanded(child: mainPage),
-      ],
-    );
+    return mainPage;
   }
 
   Widget _buildMainSection({required bool isDesktop}) {
@@ -874,27 +1259,25 @@ class _DashboardShellState extends State<DashboardShell> {
         );
 
       case NavSection.tasks:
-        return Padding(
+        return TasksTablePanel(
           padding: pad,
-          child: TasksTablePanel(
-            tasks: _visibleTasks,
-            projects: _visibleProjects,
-            sites: _visibleSites,
-            selectedTaskId: _openedTask?.id,
-            statusFilter: _statusFilter,
-            onStatusFilterChanged: (s) => setState(() => _statusFilter = s),
-            projectFilter: _projectFilter,
-            onProjectFilterChanged: (p) => setState(() => _projectFilter = p),
-            overdueOnly: _overdueOnly,
-            onOverdueOnlyChanged: (v) => setState(() => _overdueOnly = v),
-            openOnly: _openOnly,
-            onOpenOnlyChanged: (v) => setState(() => _openOnly = v),
-            assigneeFilter: _assigneeFilter,
-            onAssigneeFilterChanged: (a) => setState(() => _assigneeFilter = a),
-            onSelectTask: (t) => _openTaskPage(t, isDesktop: isDesktop),
-            onUpdateTaskStatus: _updateTaskStatus,
-            onCreateTask: _createTask,
-          ),
+          tasks: _visibleTasks,
+          projects: _visibleProjects,
+          sites: _visibleSites,
+          selectedTaskId: _openedTask?.id,
+          statusFilter: _statusFilter,
+          onStatusFilterChanged: (s) => setState(() => _statusFilter = s),
+          projectFilter: _projectFilter,
+          onProjectFilterChanged: (p) => setState(() => _projectFilter = p),
+          overdueOnly: _overdueOnly,
+          onOverdueOnlyChanged: (v) => setState(() => _overdueOnly = v),
+          openOnly: _openOnly,
+          onOpenOnlyChanged: (v) => setState(() => _openOnly = v),
+          assigneeFilter: _assigneeFilter,
+          onAssigneeFilterChanged: (a) => setState(() => _assigneeFilter = a),
+          onSelectTask: (t) => _openTaskPage(t, isDesktop: isDesktop),
+          onUpdateTaskStatus: _updateTaskStatus,
+          onCreateTask: _createTask,
         );
 
       case NavSection.reports:
@@ -911,33 +1294,35 @@ class _DashboardShellState extends State<DashboardShell> {
   }
 }
 
-/// Light Atlassian Jira style navigation sidebar with Role Switcher for RBAC testing.
+/// Collapsible navigation sidebar with Pin toggle.
 class _JiraSidebar extends StatelessWidget {
   const _JiraSidebar({
     required this.selected,
-    required this.currentUser,
-    required this.currentRole,
-    required this.onSwitchRole,
+    required this.isPinned,
+    required this.onTogglePin,
     required this.onSelect,
+    this.onClose,
+    this.showPinButton = true,
   });
 
   final NavSection selected;
-  final TeamMember currentUser;
-  final OrgRole currentRole;
-  final ValueChanged<OrgRole> onSwitchRole;
+  final bool isPinned;
+  final VoidCallback onTogglePin;
   final ValueChanged<NavSection> onSelect;
+  final VoidCallback? onClose;
+  final bool showPinButton;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 226,
+      width: 232,
       color: AppColors.sidebarBg,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
             height: 58,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.only(left: 16, right: 8),
             alignment: Alignment.centerLeft,
             child: Row(
               children: [
@@ -965,6 +1350,30 @@ class _JiraSidebar extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (showPinButton)
+                  IconButton(
+                    tooltip: isPinned ? 'Unpin navbar' : 'Pin navbar',
+                    onPressed: onTogglePin,
+                    icon: Icon(
+                      isPinned
+                          ? Icons.push_pin_rounded
+                          : Icons.push_pin_outlined,
+                      size: 18,
+                      color: isPinned
+                          ? AppColors.primary
+                          : AppColors.textSecondary,
+                    ),
+                  ),
+                if (onClose != null && !isPinned)
+                  IconButton(
+                    tooltip: 'Close menu',
+                    onPressed: onClose,
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      size: 18,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -1030,87 +1439,135 @@ class _JiraSidebar extends StatelessWidget {
               ),
             );
           }),
-          const Spacer(),
-          const Divider(),
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: PopupMenuButton<OrgRole>(
-              tooltip: 'Switch role (Admin / Manager / Employee)',
-              onSelected: onSwitchRole,
-              itemBuilder: (_) => OrgRole.values
-                  .map(
-                    (r) => PopupMenuItem<OrgRole>(
-                      value: r,
-                      child: Text(
-                        r == currentRole
-                            ? '✓ Preview as ${r.label}'
-                            : 'Preview as ${r.label}',
-                        style: TextStyle(
-                          fontWeight: r == currentRole
-                              ? FontWeight.w700
-                              : FontWeight.w400,
-                        ),
-                      ),
-                    ),
-                  )
-                  .toList(),
-              child: Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(1),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 15,
-                      backgroundColor: AppColors.primary,
-                      child: Text(
-                        currentUser.initials,
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 9),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            currentUser.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                          Text(
-                            'Role: ${currentRole.label}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.primary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Icon(Icons.unfold_more_rounded,
-                        size: 16, color: AppColors.textMuted),
-                  ],
-                ),
+        ],
+      ),
+    );
+  }
+}
+
+class _UserLoginMenu extends StatelessWidget {
+  const _UserLoginMenu({
+    required this.currentUser,
+    required this.currentRole,
+    required this.onSwitchRole,
+    this.onSignOut,
+    this.compact = false,
+  });
+
+  final TeamMember currentUser;
+  final OrgRole currentRole;
+  final ValueChanged<OrgRole> onSwitchRole;
+  final VoidCallback? onSignOut;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<String>(
+      tooltip: 'Account & Role (${currentUser.name} · ${currentRole.label})',
+      onSelected: (value) {
+        if (value == '__signout__') {
+          onSignOut?.call();
+          return;
+        }
+        final role = OrgRole.values.firstWhere((r) => r.name == value);
+        onSwitchRole(role);
+      },
+      itemBuilder: (_) => [
+        ...OrgRole.values.map(
+          (r) => PopupMenuItem<String>(
+            value: r.name,
+            child: Text(
+              r == currentRole
+                  ? '✓ Preview as ${r.label}'
+                  : 'Preview as ${r.label}',
+              style: TextStyle(
+                fontWeight:
+                    r == currentRole ? FontWeight.w700 : FontWeight.w400,
+              ),
+            ),
+          ),
+        ),
+        if (onSignOut != null) ...[
+          const PopupMenuDivider(),
+          const PopupMenuItem<String>(
+            value: '__signout__',
+            child: Text(
+              'Sign out',
+              style: TextStyle(
+                color: AppColors.alertRed,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
         ],
+      ],
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 8 : 10,
+          vertical: compact ? 5 : 6,
+        ),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceSubtle,
+          borderRadius: BorderRadius.circular(1),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircleAvatar(
+              radius: compact ? 12 : 14,
+              backgroundColor: AppColors.primary,
+              child: Text(
+                currentUser.initials,
+                style: TextStyle(
+                  fontSize: compact ? 10 : 11,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+            if (!compact) ...[
+              const SizedBox(width: 8),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    currentUser.name,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                      height: 1.15,
+                    ),
+                  ),
+                  Text(
+                    currentRole.label,
+                    style: const TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primary,
+                      height: 1.15,
+                    ),
+                  ),
+                ],
+              ),
+            ] else ...[
+              const SizedBox(width: 6),
+              Text(
+                currentRole.label,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primary,
+                ),
+              ),
+            ],
+            const SizedBox(width: 4),
+            const Icon(Icons.keyboard_arrow_down_rounded,
+                size: 16, color: AppColors.textMuted),
+          ],
+        ),
       ),
     );
   }
@@ -1119,31 +1576,90 @@ class _JiraSidebar extends StatelessWidget {
 class _CleanTopBar extends StatelessWidget {
   const _CleanTopBar({
     required this.section,
+    required this.showBurger,
+    required this.isNavOpen,
+    required this.onToggleNav,
     required this.lastPolledAt,
     required this.onRefresh,
+    required this.currentUser,
+    required this.currentRole,
+    required this.onSwitchRole,
+    required this.searchBar,
+    this.onSignOut,
   });
 
   final NavSection section;
+  final bool showBurger;
+  final bool isNavOpen;
+  final VoidCallback onToggleNav;
   final DateTime lastPolledAt;
   final VoidCallback onRefresh;
+  final TeamMember currentUser;
+  final OrgRole currentRole;
+  final ValueChanged<OrgRole> onSwitchRole;
+  final Widget searchBar;
+  final VoidCallback? onSignOut;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       height: 58,
       color: AppColors.surface,
-      padding: const EdgeInsets.symmetric(horizontal: 24),
+      padding: EdgeInsets.only(left: showBurger ? 12 : 24, right: 20),
       child: Row(
         children: [
+          if (showBurger) ...[
+            IconButton(
+              tooltip: isNavOpen ? 'Close navigation' : 'Open navigation',
+              onPressed: onToggleNav,
+              icon: const Icon(Icons.menu_rounded,
+                  size: 22, color: AppColors.textPrimary),
+            ),
+            const SizedBox(width: 4),
+            Container(
+              width: 26,
+              height: 26,
+              decoration: BoxDecoration(
+                color: AppColors.primary,
+                borderRadius: BorderRadius.circular(1),
+              ),
+              child: const Icon(Icons.layers_rounded,
+                  color: Colors.white, size: 15),
+            ),
+            const SizedBox(width: 8),
+            const Text(
+              'WorkOps',
+              style: TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+                letterSpacing: -0.2,
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 10),
+              child: Text(
+                '/',
+                style: TextStyle(color: AppColors.borderStrong, fontSize: 16),
+              ),
+            ),
+          ],
           Text(
             section.label,
             style: const TextStyle(
-              fontSize: 18,
+              fontSize: 17,
               fontWeight: FontWeight.w700,
               color: AppColors.textPrimary,
             ),
           ),
-          const Spacer(),
+          const SizedBox(width: 24),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: searchBar,
+            ),
+          ),
+          const SizedBox(width: 16),
           Text(
             'Synced ${formatTimeHm(lastPolledAt)}',
             style: AppTypography.tabular(
@@ -1153,12 +1669,19 @@ class _CleanTopBar extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           IconButton(
             tooltip: 'Refresh',
             onPressed: onRefresh,
             icon: const Icon(Icons.refresh_rounded,
                 size: 19, color: AppColors.textSecondary),
+          ),
+          const SizedBox(width: 8),
+          _UserLoginMenu(
+            currentUser: currentUser,
+            currentRole: currentRole,
+            onSwitchRole: onSwitchRole,
+            onSignOut: onSignOut,
           ),
         ],
       ),

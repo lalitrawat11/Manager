@@ -86,24 +86,28 @@ class _TasksKanbanBoardState extends State<TasksKanbanBoard> {
     return Scrollbar(
       controller: _horizontalScroll,
       thumbVisibility: true,
-      child: ListView.separated(
+      child: SingleChildScrollView(
         controller: _horizontalScroll,
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.only(bottom: 10),
-        itemCount: visibleStatuses.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 14),
-        itemBuilder: (context, index) {
-          final status = visibleStatuses[index];
-          final columnTasks = grouped[status]!;
-          return _KanbanColumn(
-            status: status,
-            tasks: columnTasks,
-            options: widget.options,
-            onOpenTask: widget.onOpenTask,
-            onDropTask: (task) => widget.onMoveTaskStatus(task, status),
-            onQuickCreate: () => widget.onQuickCreateInStatus(status),
-          );
-        },
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < visibleStatuses.length; i++) ...[
+              if (i > 0) const SizedBox(width: 14),
+              _KanbanColumn(
+                status: visibleStatuses[i],
+                tasks: grouped[visibleStatuses[i]]!,
+                options: widget.options,
+                onOpenTask: widget.onOpenTask,
+                onDropTask: (task) =>
+                    widget.onMoveTaskStatus(task, visibleStatuses[i]),
+                onQuickCreate: () =>
+                    widget.onQuickCreateInStatus(visibleStatuses[i]),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -146,6 +150,7 @@ class _KanbanColumn extends StatelessWidget {
           ),
           clipBehavior: Clip.antiAlias,
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Clean Linear-style column header
@@ -192,60 +197,66 @@ class _KanbanColumn extends StatelessWidget {
               ),
               const Divider(),
 
-              // Virtualized column card list
-              Expanded(
-                child: tasks.isEmpty
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Text(
-                            isHovered ? 'Drop here to move' : 'No tickets',
-                            style: TextStyle(
-                              fontSize: 12.5,
-                              color: isHovered
-                                  ? AppColors.primary
-                                  : AppColors.textMuted,
-                            ),
-                          ),
+              // Full-height column cards (page scrolls vertically, no nested column scroll)
+              if (tasks.isEmpty)
+                SizedBox(
+                  height: 96,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Text(
+                        isHovered ? 'Drop here to move' : 'No tickets',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: isHovered
+                              ? AppColors.primary
+                              : AppColors.textMuted,
                         ),
-                      )
-                    : ListView.separated(
-                        padding: const EdgeInsets.all(10),
-                        itemCount: tasks.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 9),
-                        itemBuilder: (context, index) {
-                          final task = tasks[index];
-                          return Draggable<WorkTask>(
-                            data: task,
-                            feedback: Material(
-                              elevation: 6,
-                              borderRadius: BorderRadius.circular(1),
-                              child: SizedBox(
-                                width: 284,
-                                child: _KanbanCard(
-                                  task: task,
-                                  options: options,
-                                  onTap: () {},
-                                ),
-                              ),
-                            ),
-                            childWhenDragging: Opacity(
-                              opacity: 0.35,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var index = 0; index < tasks.length; index++) ...[
+                        if (index > 0) const SizedBox(height: 9),
+                        Draggable<WorkTask>(
+                          data: tasks[index],
+                          feedback: Material(
+                            elevation: 6,
+                            borderRadius: BorderRadius.circular(1),
+                            child: SizedBox(
+                              width: 284,
                               child: _KanbanCard(
-                                task: task,
+                                task: tasks[index],
                                 options: options,
                                 onTap: () {},
                               ),
                             ),
+                          ),
+                          childWhenDragging: Opacity(
+                            opacity: 0.35,
                             child: _KanbanCard(
-                              task: task,
+                              task: tasks[index],
                               options: options,
-                              onTap: () => onOpenTask(task),
+                              onTap: () {},
                             ),
-                          );
-                        },
-                      ),
-              ),
+                          ),
+                          child: _KanbanCard(
+                            task: tasks[index],
+                            options: options,
+                            onTap: () => onOpenTask(tasks[index]),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
             ],
           ),
         );
@@ -275,67 +286,76 @@ class _KanbanCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(1),
         hoverColor: AppColors.rowHover,
         child: Container(
-          padding: const EdgeInsets.all(12),
+          constraints: const BoxConstraints(minHeight: 142),
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 15),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(1),
             border: Border.all(color: AppColors.border),
           ),
           child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Row 1: Ticket Key + People Avatars (Linear-style)
-              Row(
-                children: [
-                  Text(
-                    task.code,
-                    style: AppTypography.tabular(
-                      const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                  if (options.showAssignees && task.collaborators.isNotEmpty)
-                    AvatarStack(
-                      members: task.collaborators,
-                      maxVisible: 2,
-                      radius: 11,
-                    ),
-                ],
-              ),
-              const SizedBox(height: 7),
-
-              // Row 2: Status Icon + Crisp 2-line Title
-              Row(
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Icon(
-                      _statusIcon(task.status),
-                      size: 14,
-                      color: task.status.fgColor,
-                    ),
-                  ),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Text(
-                      task.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
-                        height: 1.32,
+                  // Row 1: Ticket Key + People Avatars (Linear-style)
+                  Row(
+                    children: [
+                      Text(
+                        task.code,
+                        style: AppTypography.tabular(
+                          const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
                       ),
-                    ),
+                      const Spacer(),
+                      if (options.showAssignees &&
+                          task.collaborators.isNotEmpty)
+                        AvatarStack(
+                          members: task.collaborators,
+                          maxVisible: 2,
+                          radius: 14,
+                          overlap: 8,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 11),
+
+                  // Row 2: Status Icon + Crisp Title
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Icon(
+                          _statusIcon(task.status),
+                          size: 14,
+                          color: task.status.fgColor,
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text(
+                          task.title,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                            height: 1.38,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 14),
 
               // Row 3: Compact Metadata Footer (Priority, Project, Due Date, Comments)
               Wrap(
@@ -451,14 +471,15 @@ class _KanbanCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                  if (task.attachments.isNotEmpty)
+                  if (task.totalAttachmentCount > 0)
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         const Icon(Icons.attach_file_rounded,
                             size: 12, color: AppColors.textMuted),
+                        const SizedBox(width: 2),
                         Text(
-                          '${task.attachments.length}',
+                          '${task.totalAttachmentCount}',
                           style: AppTypography.tabular(
                             const TextStyle(
                               fontSize: 11,
