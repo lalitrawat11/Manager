@@ -120,35 +120,35 @@ class AppTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(1),
+          borderRadius: BorderRadius.circular(5),
           side: const BorderSide(color: AppColors.border, width: 1),
         ),
       ),
       dialogTheme: DialogThemeData(
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(1),
+          borderRadius: BorderRadius.circular(5),
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(1),
+          borderRadius: BorderRadius.circular(5),
           side: const BorderSide(color: AppColors.border),
         ),
       ),
       chipTheme: ChipThemeData(
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(1),
+          borderRadius: BorderRadius.circular(5),
         ),
       ),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
           color: AppColors.textPrimary,
-          borderRadius: BorderRadius.circular(1),
+          borderRadius: BorderRadius.circular(5),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(1),
+          borderRadius: BorderRadius.circular(5),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -162,15 +162,15 @@ class AppTheme {
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(1),
+          borderRadius: BorderRadius.circular(5),
           borderSide: const BorderSide(color: AppColors.border),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(1),
+          borderRadius: BorderRadius.circular(5),
           borderSide: const BorderSide(color: AppColors.border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(1),
+          borderRadius: BorderRadius.circular(5),
           borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
         ),
       ),
@@ -180,7 +180,7 @@ class AppTheme {
           foregroundColor: Colors.white,
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(1)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
           textStyle: const TextStyle(
             fontFamily: AppTypography.fontFamily,
             fontSize: 13.5,
@@ -194,7 +194,7 @@ class AppTheme {
           backgroundColor: AppColors.surface,
           side: const BorderSide(color: AppColors.border),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(1)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
           textStyle: const TextStyle(
             fontFamily: AppTypography.fontFamily,
             fontSize: 13.5,
@@ -204,7 +204,7 @@ class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(1)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
         ),
       ),
     );

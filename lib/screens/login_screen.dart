@@ -85,7 +85,7 @@ class _LoginScreenState extends State<LoginScreen> {
             padding: const EdgeInsets.all(28),
             decoration: BoxDecoration(
               color: AppColors.surface,
-              borderRadius: BorderRadius.circular(1),
+              borderRadius: BorderRadius.circular(5),
               border: Border.all(color: AppColors.border),
             ),
             child: Column(
@@ -99,7 +99,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       height: 34,
                       decoration: BoxDecoration(
                         color: AppColors.primary,
-                        borderRadius: BorderRadius.circular(1),
+                        borderRadius: BorderRadius.circular(5),
                       ),
                       child: const Icon(Icons.layers_rounded,
                           color: Colors.white, size: 20),
@@ -165,7 +165,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         horizontal: 10, vertical: 8),
                     decoration: BoxDecoration(
                       color: AppColors.alertRedTint,
-                      borderRadius: BorderRadius.circular(1),
+                      borderRadius: BorderRadius.circular(5),
                       border: Border.all(
                         color: AppColors.alertRed.withValues(alpha: 0.3),
                       ),

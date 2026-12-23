@@ -51,18 +51,20 @@ class _ProjectsListViewState extends State<ProjectsListView> {
     final codeCtrl = TextEditingController();
     final nameCtrl = TextEditingController();
     final descCtrl = TextEditingController();
+    final memberSearchCtrl = TextEditingController();
     var status = ProjectStatus.active;
     DateTime? startDate;
     DateTime? endDate;
     String? validationError;
-    final selectedMembers = <TeamMember>{kWorkspaceMembers.first};
+    final selectedMembers = <TeamMember>{};
+    var membersExpanded = false;
 
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(1)),
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
           title: const Text('Open New Project'),
           content: SizedBox(
             width: 460,
@@ -186,25 +188,23 @@ class _ProjectsListViewState extends State<ProjectsListView> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: kWorkspaceMembers.map((m) {
-                      final isSelected = selectedMembers.contains(m);
-                      return FilterChip(
-                        label: Text(m.name),
-                        selected: isSelected,
-                        onSelected: (v) {
-                          setDialogState(() {
-                            if (v) {
-                              selectedMembers.add(m);
-                            } else {
-                              selectedMembers.remove(m);
-                            }
-                          });
-                        },
-                      );
-                    }).toList(),
+                  _TeamMemberMultiSelectDropdown(
+                    members: kWorkspaceMembers,
+                    selected: selectedMembers,
+                    searchController: memberSearchCtrl,
+                    isExpanded: membersExpanded,
+                    onToggleExpand: () => setDialogState(
+                        () => membersExpanded = !membersExpanded),
+                    onSearchChanged: () => setDialogState(() {}),
+                    onToggleMember: (member) {
+                      setDialogState(() {
+                        if (selectedMembers.contains(member)) {
+                          selectedMembers.remove(member);
+                        } else {
+                          selectedMembers.add(member);
+                        }
+                      });
+                    },
                   ),
                 ],
               ),
@@ -253,6 +253,7 @@ class _ProjectsListViewState extends State<ProjectsListView> {
     codeCtrl.dispose();
     nameCtrl.dispose();
     descCtrl.dispose();
+    memberSearchCtrl.dispose();
   }
 
   @override
@@ -266,63 +267,126 @@ class _ProjectsListViewState extends State<ProjectsListView> {
     }).toList();
 
     final canManage = widget.currentRole.canManageProjectsAndSites;
+    final isMobile = MediaQuery.sizeOf(context).width < 980;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            SizedBox(
-              width: 260,
-              child: TextField(
-                controller: _searchCtrl,
-                onChanged: (v) => setState(() => _search = v),
-                decoration: InputDecoration(
-                  hintText: 'Search projects...',
-                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                  suffixIcon: _search.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.close, size: 16),
-                          onPressed: () {
-                            _searchCtrl.clear();
-                            setState(() => _search = '');
-                          },
-                        )
-                      : null,
+        if (isMobile)
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 36,
+                  child: TextField(
+                    controller: _searchCtrl,
+                    expands: true,
+                    maxLines: null,
+                    minLines: null,
+                    textAlignVertical: TextAlignVertical.center,
+                    style: const TextStyle(fontSize: 13),
+                    onChanged: (v) => setState(() => _search = v),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: 'Search projects...',
+                      hintStyle: const TextStyle(
+                          fontSize: 12.5, color: AppColors.textMuted),
+                      prefixIcon: const Icon(Icons.search_rounded, size: 17),
+                      prefixIconConstraints:
+                          const BoxConstraints(minWidth: 34, minHeight: 34),
+                      suffixIcon: _search.isNotEmpty
+                          ? IconButton(
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                              icon: const Icon(Icons.close, size: 15),
+                              onPressed: () {
+                                _searchCtrl.clear();
+                                setState(() => _search = '');
+                              },
+                            )
+                          : null,
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 0),
+                    ),
+                  ),
                 ),
               ),
-            ),
-            Text(
-              canManage
-                  ? '${filtered.length} projects (All org)'
-                  : '${filtered.length} assigned projects',
-              style: AppTypography.tabular(
-                const TextStyle(
-                  fontSize: 12.5,
-                  color: AppColors.textMuted,
+              if (canManage) ...[
+                const SizedBox(width: 8),
+                Tooltip(
+                  message: 'New Project',
+                  child: InkWell(
+                    onTap: _showCreateProjectDialog,
+                    borderRadius: BorderRadius.circular(5),
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: AppColors.primary,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: const Icon(Icons.add_rounded,
+                          size: 20, color: Colors.white),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          )
+        else
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(
+                width: 260,
+                child: TextField(
+                  controller: _searchCtrl,
+                  onChanged: (v) => setState(() => _search = v),
+                  decoration: InputDecoration(
+                    hintText: 'Search projects...',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                    suffixIcon: _search.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.close, size: 16),
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              setState(() => _search = '');
+                            },
+                          )
+                        : null,
+                  ),
                 ),
               ),
-            ),
-            if (canManage)
-              FilledButton.icon(
-                onPressed: _showCreateProjectDialog,
-                icon: const Icon(Icons.add, size: 17),
-                label: const Text('New Project'),
-              )
-            else
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceSubtle,
-                  borderRadius: BorderRadius.circular(1),
-                  border: Border.all(color: AppColors.border),
+              Text(
+                canManage
+                    ? '${filtered.length} projects (All org)'
+                    : '${filtered.length} assigned projects',
+                style: AppTypography.tabular(
+                  const TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.textMuted,
+                  ),
                 ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
+              ),
+              if (canManage)
+                FilledButton.icon(
+                  onPressed: _showCreateProjectDialog,
+                  icon: const Icon(Icons.add, size: 17),
+                  label: const Text('New Project'),
+                )
+              else
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(5),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.lock_outline_rounded,
                         size: 14, color: AppColors.textMuted),
@@ -416,15 +480,15 @@ class _ProjectCard extends StatelessWidget {
 
     return Material(
       color: AppColors.surface,
-      borderRadius: BorderRadius.circular(1),
+      borderRadius: BorderRadius.circular(5),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(1),
+        borderRadius: BorderRadius.circular(5),
         hoverColor: AppColors.rowHover,
         child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(1),
+            borderRadius: BorderRadius.circular(5),
             border: Border.all(color: AppColors.border),
           ),
           child: Column(
@@ -437,7 +501,7 @@ class _ProjectCard extends StatelessWidget {
                         const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                     decoration: BoxDecoration(
                       color: AppColors.primarySoft,
-                      borderRadius: BorderRadius.circular(1),
+                      borderRadius: BorderRadius.circular(5),
                     ),
                     child: Text(
                       project.code,
@@ -456,7 +520,7 @@ class _ProjectCard extends StatelessWidget {
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
                       color: project.status.bgColor,
-                      borderRadius: BorderRadius.circular(1),
+                      borderRadius: BorderRadius.circular(5),
                     ),
                     child: Text(
                       project.status.label.toUpperCase(),
@@ -497,7 +561,7 @@ class _ProjectCard extends StatelessWidget {
               LinearProgressIndicator(
                 value: pct,
                 minHeight: 5,
-                borderRadius: BorderRadius.circular(1),
+                borderRadius: BorderRadius.circular(5),
                 backgroundColor: AppColors.surfaceSubtle,
                 color: AppColors.primary,
               ),
@@ -648,7 +712,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
                       color: p.status.bgColor,
-                      borderRadius: BorderRadius.circular(1),
+                      borderRadius: BorderRadius.circular(5),
                     ),
                     child: Text(
                       p.status.label.toUpperCase(),
@@ -775,15 +839,15 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
                         .length;
                     return Material(
                       color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(1),
+                      borderRadius: BorderRadius.circular(5),
                       child: InkWell(
                         onTap: () => widget.onOpenSite(site),
-                        borderRadius: BorderRadius.circular(1),
+                        borderRadius: BorderRadius.circular(5),
                         hoverColor: AppColors.rowHover,
                         child: Container(
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(1),
+                            borderRadius: BorderRadius.circular(5),
                             border: Border.all(color: AppColors.border),
                           ),
                           child: Row(
@@ -793,7 +857,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
                                 height: 38,
                                 decoration: BoxDecoration(
                                   color: AppColors.primarySoft,
-                                  borderRadius: BorderRadius.circular(1),
+                                  borderRadius: BorderRadius.circular(5),
                                 ),
                                 child: const Icon(Icons.location_on_outlined,
                                     color: AppColors.primary, size: 20),
@@ -861,7 +925,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(1),
+        borderRadius: BorderRadius.circular(5),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
@@ -913,7 +977,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
                           horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
                         color: AppColors.primarySoft,
-                        borderRadius: BorderRadius.circular(1),
+                        borderRadius: BorderRadius.circular(5),
                       ),
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
@@ -991,7 +1055,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
                             horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(
                           color: AppColors.surfaceSubtle,
-                          borderRadius: BorderRadius.circular(1),
+                          borderRadius: BorderRadius.circular(5),
                         ),
                         child: Text(
                           isOwner ? 'OWNER' : m.orgRole.label.toUpperCase(),
@@ -1048,6 +1112,289 @@ class _TabPill extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _TeamMemberMultiSelectDropdown extends StatelessWidget {
+  const _TeamMemberMultiSelectDropdown({
+    required this.members,
+    required this.selected,
+    required this.searchController,
+    required this.isExpanded,
+    required this.onToggleExpand,
+    required this.onSearchChanged,
+    required this.onToggleMember,
+  });
+
+  final List<TeamMember> members;
+  final Set<TeamMember> selected;
+  final TextEditingController searchController;
+  final bool isExpanded;
+  final VoidCallback onToggleExpand;
+  final VoidCallback onSearchChanged;
+  final ValueChanged<TeamMember> onToggleMember;
+
+  @override
+  Widget build(BuildContext context) {
+    final selectedList = members.where(selected.contains).toList();
+    final query = searchController.text.trim().toLowerCase();
+    final filtered = query.isEmpty
+        ? members
+        : members
+            .where((m) =>
+                m.name.toLowerCase().contains(query) ||
+                m.role.toLowerCase().contains(query) ||
+                m.initials.toLowerCase().contains(query))
+            .toList();
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (selectedList.isNotEmpty) ...[
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: selectedList.map((m) {
+              return Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.primarySoft,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                      color: AppColors.primary.withValues(alpha: 0.25)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircleAvatar(
+                      radius: 10,
+                      backgroundColor: AppColors.primary,
+                      child: Text(
+                        m.initials,
+                        style: const TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      m.name,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    InkWell(
+                      onTap: () => onToggleMember(m),
+                      borderRadius: BorderRadius.circular(10),
+                      child: const Icon(
+                        Icons.close_rounded,
+                        size: 14,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 8),
+        ],
+        SizedBox(
+          height: 40,
+          child: TextField(
+            controller: searchController,
+            onTap: () {
+              if (!isExpanded) onToggleExpand();
+            },
+            onChanged: (_) {
+              if (!isExpanded) {
+                onToggleExpand();
+              } else {
+                onSearchChanged();
+              }
+            },
+            style: const TextStyle(fontSize: 13.5),
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: 'Type a name to search...',
+              hintStyle: const TextStyle(
+                fontSize: 13,
+                color: AppColors.textMuted,
+              ),
+              prefixIcon: const Icon(
+                Icons.search_rounded,
+                size: 18,
+                color: AppColors.textMuted,
+              ),
+              prefixIconConstraints: const BoxConstraints(
+                minWidth: 38,
+                minHeight: 38,
+              ),
+              suffixIcon: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (query.isNotEmpty)
+                    IconButton(
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 28,
+                        minHeight: 28,
+                      ),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        size: 16,
+                        color: AppColors.textMuted,
+                      ),
+                      onPressed: () {
+                        searchController.clear();
+                        onSearchChanged();
+                      },
+                    ),
+                  IconButton(
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 34,
+                      minHeight: 34,
+                    ),
+                    tooltip: isExpanded ? 'Hide list' : 'Show list',
+                    icon: Icon(
+                      isExpanded
+                          ? Icons.keyboard_arrow_up_rounded
+                          : Icons.keyboard_arrow_down_rounded,
+                      size: 20,
+                      color: AppColors.textSecondary,
+                    ),
+                    onPressed: onToggleExpand,
+                  ),
+                ],
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 0,
+              ),
+              fillColor: AppColors.surface,
+            ),
+          ),
+        ),
+        if (isExpanded) ...[
+          const SizedBox(height: 6),
+          Container(
+            constraints: const BoxConstraints(maxHeight: 220),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(5),
+              border: Border.all(color: AppColors.borderStrong),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.06),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: filtered.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      'No members match "$query"',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (ctx, idx) {
+                      final m = filtered[idx];
+                      final isSelected = selected.contains(m);
+                      return InkWell(
+                        onTap: () => onToggleMember(m),
+                        hoverColor: AppColors.rowHover,
+                        child: Container(
+                          color: isSelected
+                              ? AppColors.primarySoft.withValues(alpha: 0.65)
+                              : Colors.transparent,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 8),
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 15,
+                                backgroundColor: isSelected
+                                    ? AppColors.primary
+                                    : AppColors.primarySoft,
+                                child: Text(
+                                  m.initials,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: isSelected
+                                        ? Colors.white
+                                        : AppColors.primary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      m.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: isSelected
+                                            ? FontWeight.w600
+                                            : FontWeight.w500,
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                    Text(
+                                      m.role,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Icon(
+                                isSelected
+                                    ? Icons.check_circle_rounded
+                                    : Icons.radio_button_unchecked_rounded,
+                                size: 19,
+                                color: isSelected
+                                    ? AppColors.primary
+                                    : AppColors.borderStrong,
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ],
     );
   }
 }

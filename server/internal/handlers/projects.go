@@ -46,6 +46,7 @@ func (h *ProjectHandler) List(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 
 	list := make([]models.Project, 0)
+	byID := make(map[string]int)
 	for rows.Next() {
 		var p models.Project
 		if err := rows.Scan(
@@ -57,7 +58,35 @@ func (h *ProjectHandler) List(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, http.StatusInternalServerError, "failed to scan project")
 			return
 		}
+		p.Members = make([]models.Employee, 0)
+		byID[p.ProjectID] = len(list)
 		list = append(list, p)
+	}
+
+	if len(list) > 0 {
+		if mRows, err := h.DB.Query(r.Context(), `
+			SELECT pm.project_id::text, e.employee_id::text, e.employee_code,
+			       e.first_name, e.last_name, e.email, e.phone,
+			       e.designation, e.department_id::text, e.employment_status, e.is_active
+			FROM wms.project_members pm
+			JOIN wms.employees e ON e.employee_id = pm.employee_id
+			ORDER BY pm.joined_at ASC
+		`); err == nil {
+			defer mRows.Close()
+			for mRows.Next() {
+				var pid string
+				var e models.Employee
+				if err := mRows.Scan(
+					&pid, &e.EmployeeID, &e.EmployeeCode, &e.FirstName, &e.LastName,
+					&e.Email, &e.Phone, &e.Designation, &e.DepartmentID,
+					&e.EmploymentStatus, &e.IsActive,
+				); err == nil {
+					if idx, ok := byID[pid]; ok {
+						list[idx].Members = append(list[idx].Members, e)
+					}
+				}
+			}
+		}
 	}
 
 	WriteJSON(w, http.StatusOK, map[string]any{"projects": list})
@@ -130,6 +159,9 @@ func (h *ProjectHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	LogAudit(r.Context(), h.DB, claims.UserID, "project.create", "project", p.ProjectID, nil, map[string]any{
+		"project_code": p.ProjectCode, "project_name": p.ProjectName,
+	})
 	WriteJSON(w, http.StatusCreated, p)
 }
 

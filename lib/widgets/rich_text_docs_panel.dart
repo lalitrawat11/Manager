@@ -163,7 +163,7 @@ class _RichTextDocsPanelState extends State<RichTextDocsPanel> {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(1),
+        borderRadius: BorderRadius.circular(5),
         border: Border.all(color: AppColors.border),
       ),
       clipBehavior: Clip.antiAlias,
@@ -402,7 +402,7 @@ class _RichTextDocsPanelState extends State<RichTextDocsPanel> {
                             horizontal: 10, vertical: 7),
                         decoration: BoxDecoration(
                           color: AppColors.surfaceSubtle,
-                          borderRadius: BorderRadius.circular(1),
+                          borderRadius: BorderRadius.circular(5),
                           border: Border.all(color: AppColors.border),
                         ),
                         child: Row(
@@ -448,7 +448,7 @@ class _RichTextDocsPanelState extends State<RichTextDocsPanel> {
                             const SizedBox(width: 4),
                             InkWell(
                               onTap: () => widget.onRemoveAttachment(att.id),
-                              borderRadius: BorderRadius.circular(1),
+                              borderRadius: BorderRadius.circular(5),
                               child: const Padding(
                                 padding: EdgeInsets.all(2),
                                 child: Icon(Icons.close,

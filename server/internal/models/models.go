@@ -41,9 +41,10 @@ type Project struct {
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
 	MemberCount   int       `json:"member_count,omitempty"`
-	SiteCount     int       `json:"site_count,omitempty"`
-	TaskCount     int       `json:"task_count,omitempty"`
-	DoneTaskCount int       `json:"done_task_count,omitempty"`
+	SiteCount     int        `json:"site_count,omitempty"`
+	TaskCount     int        `json:"task_count,omitempty"`
+	DoneTaskCount int        `json:"done_task_count,omitempty"`
+	Members       []Employee `json:"members,omitempty"`
 }
 
 type Site struct {
@@ -67,8 +68,9 @@ type Site struct {
 	InChargeEmployeeID *string   `json:"in_charge_employee_id,omitempty"`
 	CreatedAt          time.Time `json:"created_at"`
 	UpdatedAt          time.Time `json:"updated_at"`
-	TaskCount          int       `json:"task_count,omitempty"`
-	VisitCount         int       `json:"visit_count,omitempty"`
+	TaskCount          int        `json:"task_count,omitempty"`
+	VisitCount         int        `json:"visit_count,omitempty"`
+	Members            []Employee `json:"members,omitempty"`
 }
 
 type SiteVisit struct {
@@ -101,9 +103,10 @@ type Task struct {
 	DueDate        *string    `json:"due_date,omitempty"`
 	CompletedAt    *time.Time `json:"completed_at,omitempty"`
 	ElapsedMinutes int        `json:"elapsed_minutes"`
-	Version        int        `json:"version"`
-	CreatedBy      *string    `json:"created_by,omitempty"`
-	CreatedAt      time.Time  `json:"created_at"`
+	Version         int        `json:"version"`
+	CreatedBy       *string    `json:"created_by,omitempty"`
+	CreatedByName   string     `json:"created_by_name,omitempty"`
+	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
 	CommentCount    int        `json:"comment_count,omitempty"`
 	AttachmentCount int        `json:"attachment_count,omitempty"`

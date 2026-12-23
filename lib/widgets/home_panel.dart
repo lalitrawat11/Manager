@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../models/work_models.dart';
@@ -5,12 +7,52 @@ import '../theme/app_theme.dart';
 import 'avatar_stack.dart';
 import 'tasks_table_panel.dart';
 
-/// Actionable Home page:
-/// - Manager/Admin strip: overdue tasks per project + who's visiting which site today
-/// - My tasks that are overdue or due today
-/// - My upcoming site visits with an "Add visit" shortcut
-/// - Items waiting on me (reviews and @mentions)
-class HomePanel extends StatelessWidget {
+enum HomeDashboardPreset {
+  summary('Summary (Default)', Icons.donut_large_rounded),
+  actionView('My Action View', Icons.checklist_rounded);
+
+  const HomeDashboardPreset(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
+class _SummaryWidgetConfig {
+  const _SummaryWidgetConfig({
+    this.showKpis = true,
+    this.showStatusOverview = true,
+    this.showRecentActivity = true,
+    this.showPriorityBreakdown = true,
+    this.showTypesOfWork = true,
+  });
+
+  final bool showKpis;
+  final bool showStatusOverview;
+  final bool showRecentActivity;
+  final bool showPriorityBreakdown;
+  final bool showTypesOfWork;
+
+  _SummaryWidgetConfig copyWith({
+    bool? showKpis,
+    bool? showStatusOverview,
+    bool? showRecentActivity,
+    bool? showPriorityBreakdown,
+    bool? showTypesOfWork,
+  }) {
+    return _SummaryWidgetConfig(
+      showKpis: showKpis ?? this.showKpis,
+      showStatusOverview: showStatusOverview ?? this.showStatusOverview,
+      showRecentActivity: showRecentActivity ?? this.showRecentActivity,
+      showPriorityBreakdown:
+          showPriorityBreakdown ?? this.showPriorityBreakdown,
+      showTypesOfWork: showTypesOfWork ?? this.showTypesOfWork,
+    );
+  }
+}
+
+/// Home page with a default Jira-style Summary Dashboard (KPIs, Status Donut,
+/// Recent Activity, Priority Breakdown, Types of Work), plus a Dashboard
+/// Switcher (`Summary (Default)` / `My Action View`) and Customize toggle.
+class HomePanel extends StatefulWidget {
   const HomePanel({
     super.key,
     required this.currentUser,
@@ -48,125 +90,200 @@ class HomePanel extends StatelessWidget {
     required List<TeamMember> visitors,
   }) onAddVisit;
 
+  @override
+  State<HomePanel> createState() => _HomePanelState();
+}
+
+class _HomePanelState extends State<HomePanel> {
+  HomeDashboardPreset _preset = HomeDashboardPreset.summary;
+  _SummaryWidgetConfig _config = const _SummaryWidgetConfig();
+  String _projectFilter = 'ALL';
+  int _windowDays = 7;
+
   bool _isSameDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
   bool _isMyTask(WorkTask t) =>
-      t.assignee == currentUser.name || t.collaborators.contains(currentUser);
+      t.assignee == widget.currentUser.name ||
+      t.collaborators.contains(widget.currentUser);
 
-  List<WorkTask> _myDueOrOverdueTasks() {
-    final list = tasks
-        .where((t) => _isMyTask(t) && t.isOpen && (t.isOverdue || t.isDueToday))
-        .toList();
-    list.sort((a, b) {
-      if (a.isOverdue != b.isOverdue) return a.isOverdue ? -1 : 1;
-      final dueCmp = a.dueDate.compareTo(b.dueDate);
-      if (dueCmp != 0) return dueCmp;
-      return b.priority.index.compareTo(a.priority.index);
-    });
-    return list;
+  List<WorkTask> get _filteredTasks {
+    if (_projectFilter == 'ALL') return widget.tasks;
+    return widget.tasks.where((t) => t.projectCode == _projectFilter).toList();
   }
 
-  List<_SiteVisitEntry> _todayVisits() {
-    final now = DateTime.now();
-    final entries = <_SiteVisitEntry>[];
-    for (final site in sites) {
-      for (final v in site.visits) {
-        if (_isSameDay(v.visitedAt, now)) {
-          entries.add(_SiteVisitEntry(site: site, visit: v));
-        }
-      }
-    }
-    entries.sort((a, b) => a.visit.visitedAt.compareTo(b.visit.visitedAt));
-    return entries;
+  List<ProjectSite> get _filteredSites {
+    if (_projectFilter == 'ALL') return widget.sites;
+    return widget.sites.where((s) => s.projectCode == _projectFilter).toList();
   }
 
-  List<_SiteVisitEntry> _myUpcomingVisits() {
-    final now = DateTime.now();
-    final startOfToday = DateTime(now.year, now.month, now.day);
-    final entries = <_SiteVisitEntry>[];
-    for (final site in sites) {
-      for (final v in site.visits) {
-        final isUpcoming = !v.visitedAt.isBefore(startOfToday);
-        final involvesMe = v.visitors.contains(currentUser) ||
-            site.assignedPeople.contains(currentUser);
-        if (isUpcoming && involvesMe) {
-          entries.add(_SiteVisitEntry(site: site, visit: v));
-        }
-      }
-    }
-    entries.sort((a, b) => a.visit.visitedAt.compareTo(b.visit.visitedAt));
-    return entries;
-  }
+  Future<void> _showFilterDialog() async {
+    var tempProj = _projectFilter;
+    var tempDays = _windowDays;
 
-  List<_WaitingItem> _itemsWaitingOnMe() {
-    final items = <_WaitingItem>[];
-    final seenTaskIds = <String>{};
-    final fullNameMention = '@${currentUser.name.toLowerCase()}';
-    final firstName = currentUser.name.split(' ').first.toLowerCase();
-    final firstNameMention = '@$firstName';
-
-    // 1. Mentions in comments by others
-    for (final task in tasks) {
-      if (!task.isOpen) continue;
-      for (final c in task.comments) {
-        if (c.authorName == currentUser.name) continue;
-        final text = commentPlainText(c);
-        final lower = text.toLowerCase();
-        if (lower.contains(fullNameMention) ||
-            lower.contains(firstNameMention)) {
-          items.add(
-            _WaitingItem(
-              task: task,
-              kind: _WaitingKind.mention,
-              actor: c.authorName,
-              snippet: text,
-              timestamp: c.createdAt,
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+          title: const Text('Filter Dashboard'),
+          content: SizedBox(
+            width: 360,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: widget.projects.any((p) => p.code == tempProj)
+                      ? tempProj
+                      : 'ALL',
+                  decoration: const InputDecoration(labelText: 'Project'),
+                  items: [
+                    const DropdownMenuItem(
+                        value: 'ALL', child: Text('All Projects')),
+                    ...widget.projects.map(
+                      (p) => DropdownMenuItem(
+                        value: p.code,
+                        child: Text('${p.code} · ${p.name}',
+                            overflow: TextOverflow.ellipsis),
+                      ),
+                    ),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setDialogState(() => tempProj = v);
+                  },
+                ),
+                const SizedBox(height: 14),
+                DropdownButtonFormField<int>(
+                  initialValue: tempDays,
+                  decoration: const InputDecoration(labelText: 'Time Window'),
+                  items: const [
+                    DropdownMenuItem(value: 7, child: Text('Last / Next 7 days')),
+                    DropdownMenuItem(
+                        value: 14, child: Text('Last / Next 14 days')),
+                    DropdownMenuItem(
+                        value: 30, child: Text('Last / Next 30 days')),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setDialogState(() => tempDays = v);
+                  },
+                ),
+              ],
             ),
-          );
-          seenTaskIds.add(task.id);
-          break;
-        }
-      }
-    }
-
-    // 2. Tasks in review waiting on me
-    for (final task in tasks) {
-      if (task.status != TaskStatus.inReview) continue;
-      if (seenTaskIds.contains(task.id)) continue;
-      final isRelevant =
-          _isMyTask(task) || currentRole.canManageProjectsAndSites;
-      if (isRelevant) {
-        items.add(
-          _WaitingItem(
-            task: task,
-            kind: _WaitingKind.review,
-            actor: task.assignee,
-            snippet: 'Ready for review · ${task.projectCode}',
-            timestamp: task.updatedAt,
           ),
-        );
-      }
-    }
+          actions: [
+            TextButton(
+              onPressed: () {
+                setState(() {
+                  _projectFilter = 'ALL';
+                  _windowDays = 7;
+                });
+                Navigator.of(ctx).pop();
+              },
+              child: const Text('Reset'),
+            ),
+            FilledButton(
+              onPressed: () {
+                setState(() {
+                  _projectFilter = tempProj;
+                  _windowDays = tempDays;
+                });
+                Navigator.of(ctx).pop();
+              },
+              child: const Text('Apply'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
-    items.sort((a, b) => b.timestamp.compareTo(a.timestamp));
-    return items;
+  Future<void> _showCustomizeDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          void update(_SummaryWidgetConfig next) {
+            setState(() => _config = next);
+            setDialogState(() {});
+          }
+
+          return AlertDialog(
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+            title: const Text('Customize Dashboard'),
+            content: SizedBox(
+              width: 360,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('KPI Summary Cards'),
+                    value: _config.showKpis,
+                    onChanged: (v) => update(_config.copyWith(showKpis: v)),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Status Overview (Donut)'),
+                    value: _config.showStatusOverview,
+                    onChanged: (v) =>
+                        update(_config.copyWith(showStatusOverview: v)),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Recent Activity'),
+                    value: _config.showRecentActivity,
+                    onChanged: (v) =>
+                        update(_config.copyWith(showRecentActivity: v)),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Priority Breakdown'),
+                    value: _config.showPriorityBreakdown,
+                    onChanged: (v) =>
+                        update(_config.copyWith(showPriorityBreakdown: v)),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Types of Work'),
+                    value: _config.showTypesOfWork,
+                    onChanged: (v) =>
+                        update(_config.copyWith(showTypesOfWork: v)),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => update(const _SummaryWidgetConfig()),
+                child: const Text('Reset Default'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Done'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _showQuickAddVisitDialog(BuildContext context) async {
-    if (sites.isEmpty) {
+    if (widget.sites.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Create a site first to log a visit.')),
       );
       return;
     }
 
-    var selectedSite = sites.first;
+    var selectedSite = widget.sites.first;
     final purposeCtrl = TextEditingController();
     final notesCtrl = TextEditingController();
     var visitedAt = DateTime.now().add(const Duration(hours: 2));
     final visitors = <TeamMember>{
-      currentUser,
+      widget.currentUser,
       ...selectedSite.assignedPeople.take(2),
     };
 
@@ -174,7 +291,7 @@ class HomePanel extends StatelessWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(1)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
           title: const Text('Add Site Visit'),
           content: SizedBox(
             width: 450,
@@ -186,7 +303,7 @@ class HomePanel extends StatelessWidget {
                   DropdownButtonFormField<String>(
                     initialValue: selectedSite.id,
                     decoration: const InputDecoration(labelText: 'Site *'),
-                    items: sites
+                    items: widget.sites
                         .map(
                           (s) => DropdownMenuItem(
                             value: s.id,
@@ -199,10 +316,8 @@ class HomePanel extends StatelessWidget {
                         .toList(),
                     onChanged: (id) {
                       if (id == null) return;
-                      final next = sites.firstWhere((s) => s.id == id);
-                      setDialogState(() {
-                        selectedSite = next;
-                      });
+                      final next = widget.sites.firstWhere((s) => s.id == id);
+                      setDialogState(() => selectedSite = next);
                     },
                   ),
                   const SizedBox(height: 12),
@@ -323,106 +438,256 @@ class HomePanel extends StatelessWidget {
     );
 
     if (ok == true) {
-      onAddVisit(
+      widget.onAddVisit(
         selectedSite,
         visitedAt: visitedAt,
         purpose: purposeCtrl.text.trim(),
         notes: notesCtrl.text.trim().isEmpty ? null : notesCtrl.text.trim(),
-        visitors: visitors.isEmpty ? [currentUser] : visitors.toList(),
+        visitors: visitors.isEmpty ? [widget.currentUser] : visitors.toList(),
       );
     }
+    purposeCtrl.dispose();
+    notesCtrl.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final dueTasks = _myDueOrOverdueTasks();
-    final upcomingVisits = _myUpcomingVisits();
-    final waitingItems = _itemsWaitingOnMe();
-    final todayVisits = _todayVisits();
-
     return SingleChildScrollView(
-      padding: EdgeInsets.all(isDesktop ? 24 : 16),
+      padding: EdgeInsets.all(widget.isDesktop ? 24 : 16),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1220),
+          constraints: const BoxConstraints(maxWidth: 1240),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Greeting header
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Welcome back, ${currentUser.name.split(' ').first}',
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '${formatDateWithYear(DateTime.now())} · ${currentUser.role}',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  FilledButton.icon(
-                    onPressed: () => _showQuickAddVisitDialog(context),
-                    icon: const Icon(Icons.add_location_alt_outlined, size: 17),
-                    label: const Text('Add Visit'),
-                  ),
-                ],
-              ),
-
-              // Manager / Admin operational strip
-              if (currentRole.canManageProjectsAndSites) ...[
-                const SizedBox(height: 16),
-                _buildManagerStrip(todayVisits),
-              ],
-
-              const SizedBox(height: 18),
-
-              // Main 2-column (desktop) or stacked (mobile) layout
-              if (isDesktop)
+              // Top bar: compact 1-row icon-only on Mobile; full controls on Desktop
+              if (!widget.isDesktop)
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      flex: 6,
-                      child: Column(
-                        children: [
-                          _buildDueTasksCard(dueTasks),
-                          const SizedBox(height: 16),
-                          _buildWaitingOnMeCard(waitingItems),
-                        ],
+                    Tooltip(
+                      message: 'Filter',
+                      child: InkWell(
+                        onTap: _showFilterDialog,
+                        borderRadius: BorderRadius.circular(5),
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: _projectFilter != 'ALL'
+                                ? AppColors.primarySoft
+                                : AppColors.surface,
+                            borderRadius: BorderRadius.circular(5),
+                            border: Border.all(
+                              color: _projectFilter != 'ALL'
+                                  ? AppColors.primary
+                                  : AppColors.border,
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.filter_list_rounded,
+                            size: 18,
+                            color: _projectFilter != 'ALL'
+                                ? AppColors.primary
+                                : AppColors.textPrimary,
+                          ),
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      flex: 4,
-                      child: _buildUpcomingVisitsCard(context, upcomingVisits),
+                    if (_projectFilter != 'ALL') ...[
+                      const SizedBox(width: 8),
+                      InputChip(
+                        label: Text(_projectFilter),
+                        onDeleted: () =>
+                            setState(() => _projectFilter = 'ALL'),
+                        backgroundColor: AppColors.primarySoft,
+                        labelStyle: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ],
+                    const Spacer(),
+                    Tooltip(
+                      message: 'Customize dashboard',
+                      child: InkWell(
+                        onTap: _showCustomizeDialog,
+                        borderRadius: BorderRadius.circular(5),
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(5),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: const Icon(
+                            Icons.dashboard_customize_outlined,
+                            size: 18,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Tooltip(
+                      message: 'Add visit',
+                      child: InkWell(
+                        onTap: () => _showQuickAddVisitDialog(context),
+                        borderRadius: BorderRadius.circular(5),
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: AppColors.primary,
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: const Icon(
+                            Icons.add_location_alt_outlined,
+                            size: 18,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
                     ),
                   ],
                 )
               else
-                Column(
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    _buildDueTasksCard(dueTasks),
-                    const SizedBox(height: 16),
-                    _buildUpcomingVisitsCard(context, upcomingVisits),
-                    const SizedBox(height: 16),
-                    _buildWaitingOnMeCard(waitingItems),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _showFilterDialog,
+                          icon:
+                              const Icon(Icons.filter_list_rounded, size: 16),
+                          label: Text(
+                            _projectFilter == 'ALL'
+                                ? 'Filter'
+                                : 'Filter: $_projectFilter',
+                          ),
+                        ),
+                        if (_projectFilter != 'ALL')
+                          InputChip(
+                            label: Text('Project: $_projectFilter'),
+                            onDeleted: () =>
+                                setState(() => _projectFilter = 'ALL'),
+                            backgroundColor: AppColors.primarySoft,
+                            labelStyle: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                      ],
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        // Dashboard Switcher (like monitoring app)
+                        PopupMenuButton<HomeDashboardPreset>(
+                          tooltip: _preset.label,
+                          onSelected: (p) => setState(() => _preset = p),
+                          itemBuilder: (_) => HomeDashboardPreset.values
+                              .map(
+                                (p) => PopupMenuItem(
+                                  value: p,
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        p.icon,
+                                        size: 16,
+                                        color: _preset == p
+                                            ? AppColors.primary
+                                            : AppColors.textSecondary,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        _preset == p ? '✓ ${p.label}' : p.label,
+                                        style: TextStyle(
+                                          fontWeight: _preset == p
+                                              ? FontWeight.w700
+                                              : FontWeight.w400,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          child: Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(5),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Icon(_preset.icon,
+                                size: 18, color: AppColors.primary),
+                          ),
+                        ),
+                        if (_preset == HomeDashboardPreset.summary)
+                          Tooltip(
+                            message: 'Customize',
+                            child: InkWell(
+                              onTap: _showCustomizeDialog,
+                              borderRadius: BorderRadius.circular(5),
+                              child: Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  color: AppColors.surface,
+                                  borderRadius: BorderRadius.circular(5),
+                                  border: Border.all(color: AppColors.border),
+                                ),
+                                child: const Icon(
+                                  Icons.dashboard_customize_outlined,
+                                  size: 18,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        Tooltip(
+                          message: 'Add Visit',
+                          child: InkWell(
+                            onTap: () => _showQuickAddVisitDialog(context),
+                            borderRadius: BorderRadius.circular(5),
+                            child: Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: AppColors.primary,
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                              child: const Icon(
+                                Icons.add_location_alt_outlined,
+                                size: 18,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
+              const SizedBox(height: 18),
+
+              if (_preset == HomeDashboardPreset.summary)
+                _buildSummaryDashboard()
+              else
+                _buildActionDashboard(context),
             ],
           ),
         ),
@@ -430,253 +695,759 @@ class HomePanel extends StatelessWidget {
     );
   }
 
-  Widget _buildManagerStrip(List<_SiteVisitEntry> todayVisits) {
-    final overdueByProject = <ProjectItem, int>{};
-    for (final p in projects) {
-      final count =
-          tasks.where((t) => t.projectId == p.id && t.isOverdue).length;
-      if (count > 0) overdueByProject[p] = count;
+  // ---------------------------------------------------------------------------
+  // DEFAULT DASHBOARD: JIRA-STYLE SUMMARY
+  // ---------------------------------------------------------------------------
+  Widget _buildSummaryDashboard() {
+    final tasks = _filteredTasks;
+    final sites = _filteredSites;
+    final now = DateTime.now();
+    final pastCutoff = now.subtract(Duration(days: _windowDays));
+    final futureCutoff = now.add(Duration(days: _windowDays));
+
+    final completedRecent = tasks
+        .where((t) =>
+            t.status == TaskStatus.done && !t.updatedAt.isBefore(pastCutoff))
+        .length;
+    final updatedRecent =
+        tasks.where((t) => !t.updatedAt.isBefore(pastCutoff)).length;
+    final createdRecent =
+        tasks.where((t) => !t.createdAt.isBefore(pastCutoff)).length;
+    final dueSoon = tasks
+        .where((t) =>
+            t.isOpen &&
+            !t.dueDate.isBefore(DateTime(now.year, now.month, now.day)) &&
+            !t.dueDate.isAfter(futureCutoff))
+        .length;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_config.showKpis) ...[
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final cols = constraints.maxWidth >= 780 ? 4 : 2;
+              const gap = 14.0;
+              final cardW = (constraints.maxWidth - gap * (cols - 1)) / cols;
+              final cards = [
+                _SummaryStatCard(
+                  icon: Icons.check_circle_outline_rounded,
+                  title: '$completedRecent completed',
+                  subtitle: 'in the last $_windowDays days',
+                  onTap: () => widget.onOpenTasksFiltered(
+                    projectCode:
+                        _projectFilter == 'ALL' ? null : _projectFilter,
+                    status: TaskStatus.done,
+                    overdueOnly: false,
+                    openOnly: false,
+                  ),
+                ),
+                _SummaryStatCard(
+                  icon: Icons.edit_note_rounded,
+                  title: '$updatedRecent updated',
+                  subtitle: 'in the last $_windowDays days',
+                  onTap: () => widget.onOpenTasksFiltered(
+                    projectCode:
+                        _projectFilter == 'ALL' ? null : _projectFilter,
+                    overdueOnly: false,
+                    openOnly: false,
+                  ),
+                ),
+                _SummaryStatCard(
+                  icon: Icons.add_box_outlined,
+                  title: '$createdRecent created',
+                  subtitle: 'in the last $_windowDays days',
+                  onTap: () => widget.onOpenTasksFiltered(
+                    projectCode:
+                        _projectFilter == 'ALL' ? null : _projectFilter,
+                    overdueOnly: false,
+                    openOnly: false,
+                  ),
+                ),
+                _SummaryStatCard(
+                  icon: Icons.calendar_today_outlined,
+                  title: '$dueSoon due soon',
+                  subtitle: 'in the next $_windowDays days',
+                  onTap: () => widget.onOpenTasksFiltered(
+                    projectCode:
+                        _projectFilter == 'ALL' ? null : _projectFilter,
+                    overdueOnly: false,
+                    openOnly: true,
+                  ),
+                ),
+              ];
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: cards
+                    .map((c) => SizedBox(width: cardW, child: c))
+                    .toList(),
+              );
+            },
+          ),
+          const SizedBox(height: 16),
+        ],
+
+        // Row 2: Status Overview (Donut) + Recent Activity
+        if (_config.showStatusOverview || _config.showRecentActivity) ...[
+          if (widget.isDesktop &&
+              _config.showStatusOverview &&
+              _config.showRecentActivity)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: _buildStatusOverviewCard(tasks)),
+                const SizedBox(width: 16),
+                Expanded(child: _buildRecentActivityCard(tasks, sites)),
+              ],
+            )
+          else ...[
+            if (_config.showStatusOverview) _buildStatusOverviewCard(tasks),
+            if (_config.showStatusOverview && _config.showRecentActivity)
+              const SizedBox(height: 16),
+            if (_config.showRecentActivity)
+              _buildRecentActivityCard(tasks, sites),
+          ],
+          const SizedBox(height: 16),
+        ],
+
+        // Row 3: Priority Breakdown (Bar Chart) + Types of Work
+        if (_config.showPriorityBreakdown || _config.showTypesOfWork) ...[
+          if (widget.isDesktop &&
+              _config.showPriorityBreakdown &&
+              _config.showTypesOfWork)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: _buildPriorityBreakdownCard(tasks)),
+                const SizedBox(width: 16),
+                Expanded(child: _buildTypesOfWorkCard(tasks, sites)),
+              ],
+            )
+          else ...[
+            if (_config.showPriorityBreakdown)
+              _buildPriorityBreakdownCard(tasks),
+            if (_config.showPriorityBreakdown && _config.showTypesOfWork)
+              const SizedBox(height: 16),
+            if (_config.showTypesOfWork) _buildTypesOfWorkCard(tasks, sites),
+          ],
+        ],
+      ],
+    );
+  }
+
+  Widget _buildStatusOverviewCard(List<WorkTask> tasks) {
+    final segments = [
+      _DonutSegment(
+        label: 'To Do',
+        count: tasks.where((t) => t.status == TaskStatus.todo).length,
+        color: const Color(0xFF7CB342),
+        status: TaskStatus.todo,
+      ),
+      _DonutSegment(
+        label: 'In Progress',
+        count: tasks.where((t) => t.status == TaskStatus.inProgress).length,
+        color: const Color(0xFF5C9CE6),
+        status: TaskStatus.inProgress,
+      ),
+      _DonutSegment(
+        label: 'Blocked',
+        count: tasks.where((t) => t.status == TaskStatus.blocked).length,
+        color: AppColors.alertRed,
+        status: TaskStatus.blocked,
+      ),
+      _DonutSegment(
+        label: 'In Review',
+        count: tasks.where((t) => t.status == TaskStatus.inReview).length,
+        color: AppColors.amber,
+        status: TaskStatus.inReview,
+      ),
+      _DonutSegment(
+        label: 'Done',
+        count: tasks.where((t) => t.status == TaskStatus.done).length,
+        color: AppColors.emerald,
+        status: TaskStatus.done,
+      ),
+    ];
+
+    return _SummaryCardShell(
+      title: 'Status overview',
+      subtitle: 'Get a snapshot of the status of your work items.',
+      linkLabel: 'View all work items',
+      onLinkTap: () => widget.onOpenTasksFiltered(
+        projectCode: _projectFilter == 'ALL' ? null : _projectFilter,
+        overdueOnly: false,
+        openOnly: false,
+      ),
+      height: 310,
+      child: Row(
+        children: [
+          Expanded(
+            flex: 6,
+            child: Center(
+              child: SizedBox(
+                width: 190,
+                height: 190,
+                child: CustomPaint(
+                  painter: _DonutChartPainter(
+                    segments: segments,
+                    total: tasks.length,
+                  ),
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '${tasks.length}',
+                          style: AppTypography.tabular(
+                            const TextStyle(
+                              fontSize: 28,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                              height: 1.1,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        const Text(
+                          'Total work items',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 4,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: segments
+                  .where((s) => s.count > 0 || s.status == TaskStatus.todo || s.status == TaskStatus.inProgress)
+                  .map(
+                    (s) => InkWell(
+                      onTap: () => widget.onOpenTasksFiltered(
+                        projectCode:
+                            _projectFilter == 'ALL' ? null : _projectFilter,
+                        status: s.status,
+                        overdueOnly: false,
+                        openOnly: false,
+                      ),
+                      borderRadius: BorderRadius.circular(4),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            vertical: 5, horizontal: 4),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 11,
+                              height: 11,
+                              decoration: BoxDecoration(
+                                color: s.color,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                '${s.label}: ${s.count}',
+                                style: AppTypography.tabular(
+                                  const TextStyle(
+                                    fontSize: 12.5,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRecentActivityCard(
+      List<WorkTask> tasks, List<ProjectSite> sites) {
+    final activities = <_ActivityEntry>[];
+
+    for (final t in tasks) {
+      activities.add(_ActivityEntry(
+        actor: t.assignedBy ?? t.assignee,
+        verb: 'updated',
+        code: t.code,
+        title: t.title,
+        statusLabel: t.status.label.toUpperCase(),
+        timestamp: t.updatedAt,
+        task: t,
+      ));
+      for (final c in t.comments.take(1)) {
+        activities.add(_ActivityEntry(
+          actor: c.authorName,
+          verb: 'commented on',
+          code: t.code,
+          title: t.title,
+          statusLabel: t.status.label.toUpperCase(),
+          quote: commentPlainText(c),
+          timestamp: c.createdAt,
+          task: t,
+        ));
+      }
     }
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(1),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: isDesktop
-          ? IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    flex: 5,
-                    child: _buildOverduePerProjectBlock(overdueByProject),
+    for (final s in sites) {
+      for (final v in s.visits.take(2)) {
+        activities.add(_ActivityEntry(
+          actor: v.loggedBy,
+          verb: 'logged visit at',
+          code: s.projectCode,
+          title: s.name,
+          statusLabel: 'VISIT',
+          quote: v.purpose,
+          timestamp: v.visitedAt,
+          site: s,
+        ));
+      }
+    }
+
+    activities.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    final recent = activities.take(10).toList();
+
+    return _SummaryCardShell(
+      title: 'Recent activity',
+      subtitle: 'Stay up to date with what\'s happening across the workspace.',
+      height: 310,
+      child: recent.isEmpty
+          ? const Center(
+              child: Text(
+                'No recent activity yet.',
+                style: TextStyle(fontSize: 13, color: AppColors.textMuted),
+              ),
+            )
+          : ListView.separated(
+              itemCount: recent.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 12),
+              itemBuilder: (context, index) {
+                final a = recent[index];
+                final parts = a.actor.trim().split(RegExp(r'\s+'));
+                final initials = parts.length >= 2
+                    ? '${parts.first[0]}${parts.last[0]}'.toUpperCase()
+                    : (a.actor.length >= 2
+                        ? a.actor.substring(0, 2).toUpperCase()
+                        : 'U');
+                return InkWell(
+                  onTap: () {
+                    if (a.task != null) {
+                      widget.onOpenTask(a.task!);
+                    } else if (a.site != null) {
+                      widget.onOpenSite(a.site!);
+                    }
+                  },
+                  borderRadius: BorderRadius.circular(5),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      CircleAvatar(
+                        radius: 14,
+                        backgroundColor: AppColors.primarySoft,
+                        child: Text(
+                          initials,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 5,
+                              runSpacing: 3,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  a.actor,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                                Text(
+                                  a.verb,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                                Text(
+                                  '${a.code}: ${a.title}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 5, vertical: 1.5),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.surfaceSubtle,
+                                    borderRadius: BorderRadius.circular(3),
+                                    border: Border.all(color: AppColors.border),
+                                  ),
+                                  child: Text(
+                                    a.statusLabel,
+                                    style: const TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              formatCommentTimestamp(a.timestamp),
+                              style: AppTypography.tabular(
+                                const TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.textMuted,
+                                ),
+                              ),
+                            ),
+                            if (a.quote != null && a.quote!.isNotEmpty) ...[
+                              const SizedBox(height: 5),
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 9, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: AppColors.surfaceSubtle,
+                                  borderRadius: BorderRadius.circular(4),
+                                  border: Border.all(color: AppColors.border),
+                                ),
+                                child: Text(
+                                  a.quote!,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                  const VerticalDivider(width: 28),
+                );
+              },
+            ),
+    );
+  }
+
+  Widget _buildPriorityBreakdownCard(List<WorkTask> tasks) {
+    final counts = {
+      TaskPriority.urgent:
+          tasks.where((t) => t.priority == TaskPriority.urgent).length,
+      TaskPriority.high:
+          tasks.where((t) => t.priority == TaskPriority.high).length,
+      TaskPriority.medium:
+          tasks.where((t) => t.priority == TaskPriority.medium).length,
+      TaskPriority.low:
+          tasks.where((t) => t.priority == TaskPriority.low).length,
+    };
+    final maxCount =
+        counts.values.fold<int>(1, (m, v) => v > m ? v : m);
+
+    return _SummaryCardShell(
+      title: 'Priority breakdown',
+      subtitle: 'Get a holistic view of how work is being prioritized.',
+      height: 260,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 12, bottom: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: counts.entries.map((e) {
+            final ratio = (e.value / maxCount).clamp(0.0, 1.0);
+            return Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Text(
+                      '${e.value}',
+                      style: AppTypography.tabular(
+                        const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: FractionallySizedBox(
+                          heightFactor: ratio == 0 ? 0.03 : ratio,
+                          child: Container(
+                            width: 42,
+                            decoration: BoxDecoration(
+                              color: e.key.color.withValues(alpha: 0.85),
+                              borderRadius: const BorderRadius.vertical(
+                                top: Radius.circular(4),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      e.key.label,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTypesOfWorkCard(
+      List<WorkTask> tasks, List<ProjectSite> sites) {
+    final siteTasksCount = tasks.where((t) => t.isSiteTask).length;
+    final inHouseCount = tasks.where((t) => !t.isSiteTask && t.parentTaskId == null).length;
+    final subtaskCount = tasks.where((t) => t.parentTaskId != null).length;
+    final total = tasks.isEmpty ? 1 : tasks.length;
+
+    final rows = [
+      (
+        icon: Icons.location_on_outlined,
+        color: AppColors.emerald,
+        label: 'Site Task',
+        count: siteTasksCount,
+        pct: siteTasksCount / total,
+      ),
+      (
+        icon: Icons.check_box_outlined,
+        color: AppColors.primary,
+        label: 'In-house Task',
+        count: inHouseCount,
+        pct: inHouseCount / total,
+      ),
+      (
+        icon: Icons.subdirectory_arrow_right_rounded,
+        color: AppColors.cyanBlue,
+        label: 'Subtask',
+        count: subtaskCount,
+        pct: subtaskCount / total,
+      ),
+    ];
+
+    return _SummaryCardShell(
+      title: 'Types of work',
+      subtitle: 'Get a breakdown of work items by their types.',
+      linkLabel: 'View all items',
+      onLinkTap: () => widget.onOpenTasksFiltered(
+        projectCode: _projectFilter == 'ALL' ? null : _projectFilter,
+        overdueOnly: false,
+        openOnly: false,
+      ),
+      height: 260,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Row(
+            children: [
+              SizedBox(
+                width: 130,
+                child: Text(
+                  'Type',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  'Distribution',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ...rows.map((r) {
+            final pctText = '${(r.pct * 100).round()}%';
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 130,
+                    child: Row(
+                      children: [
+                        Icon(r.icon, size: 15, color: r.color),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            r.label,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                   Expanded(
-                    flex: 5,
-                    child: _buildVisitingTodayBlock(todayVisits),
+                    child: Stack(
+                      alignment: Alignment.centerLeft,
+                      children: [
+                        Container(
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceSubtle,
+                            borderRadius: BorderRadius.circular(4),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                        ),
+                        FractionallySizedBox(
+                          widthFactor: r.pct.clamp(0.0, 1.0),
+                          child: Container(
+                            height: 24,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF7A869A),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Text(
+                            '$pctText (${r.count})',
+                            style: AppTypography.tabular(
+                              TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: r.pct > 0.25
+                                    ? Colors.white
+                                    : AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildOverduePerProjectBlock(overdueByProject),
-                const Divider(height: 20),
-                _buildVisitingTodayBlock(todayVisits),
-              ],
-            ),
-    );
-  }
-
-  Widget _buildOverduePerProjectBlock(Map<ProjectItem, int> overdueByProject) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Row(
-          children: [
-            Icon(Icons.warning_amber_rounded,
-                size: 15, color: AppColors.alertRed),
-            SizedBox(width: 6),
-            Text(
-              'OVERDUE PER PROJECT',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.5,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (overdueByProject.isEmpty)
-          const Text(
-            'No overdue tasks across projects.',
-            style: TextStyle(fontSize: 12.5, color: AppColors.emerald),
-          )
-        else
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: overdueByProject.entries.map((entry) {
-              final p = entry.key;
-              final count = entry.value;
-              return InkWell(
-                onTap: () => onOpenTasksFiltered(
-                  projectCode: p.code,
-                  overdueOnly: true,
-                  openOnly: false,
-                ),
-                borderRadius: BorderRadius.circular(1),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: AppColors.alertRedTint,
-                    borderRadius: BorderRadius.circular(1),
-                    border: Border.all(
-                      color: AppColors.alertRed.withValues(alpha: 0.25),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        p.code,
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        '$count overdue',
-                        style: AppTypography.tabular(
-                          const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.alertRed,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildVisitingTodayBlock(List<_SiteVisitEntry> todayVisits) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Row(
-          children: [
-            Icon(Icons.location_on_outlined,
-                size: 15, color: AppColors.primary),
-            SizedBox(width: 6),
-            Text(
-              'VISITING SITES TODAY',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.5,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (todayVisits.isEmpty)
-          const Text(
-            'No site visits scheduled today.',
-            style: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
-          )
-        else
-          Wrap(
-            spacing: 10,
-            runSpacing: 8,
-            children: todayVisits.map((entry) {
-              return InkWell(
-                onTap: () => onOpenSite(entry.site),
-                borderRadius: BorderRadius.circular(1),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceSubtle,
-                    borderRadius: BorderRadius.circular(1),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      AvatarStack(
-                        members: entry.visit.visitors,
-                        maxVisible: 3,
-                        radius: 9.5,
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        entry.site.name,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        formatTimeHm(entry.visit.visitedAt),
-                        style: AppTypography.tabular(
-                          const TextStyle(
-                            fontSize: 11,
-                            color: AppColors.textMuted,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildDueTasksCard(List<WorkTask> dueTasks) {
-    final overdueCount = dueTasks.where((t) => t.isOverdue).length;
-    final todayCount = dueTasks.length - overdueCount;
-
-    return _SectionCard(
-      title: 'My Tasks — Overdue & Due Today',
-      badgeText: '${dueTasks.length}',
-      badgeColor: overdueCount > 0 ? AppColors.alertRed : AppColors.primary,
-      badgeBg:
-          overdueCount > 0 ? AppColors.alertRedTint : AppColors.primarySoft,
-      subtitle: overdueCount > 0 || todayCount > 0
-          ? '$overdueCount overdue · $todayCount due today'
-          : null,
-      trailing: TextButton(
-        onPressed: () => onOpenTasksFiltered(
-          assignee: currentUser.name,
-          overdueOnly: false,
-          openOnly: true,
-        ),
-        child: const Text('All my tasks →'),
+            );
+          }),
+        ],
       ),
-      child: dueTasks.isEmpty
-          ? const _EmptyRow(
-              icon: Icons.check_circle_outline_rounded,
-              message: 'No overdue or due-today tasks. You are caught up.',
-            )
-          : Column(
-              children: dueTasks.take(10).map((task) {
-                final isLast = task == dueTasks.take(10).last;
-                return Column(
-                  children: [
-                    InkWell(
-                      onTap: () => onOpenTask(task),
-                      hoverColor: AppColors.rowHover,
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // ALTERNATE DASHBOARD: MY ACTION VIEW
+  // ---------------------------------------------------------------------------
+  Widget _buildActionDashboard(BuildContext context) {
+    final tasks = _filteredTasks;
+    final sites = _filteredSites;
+    final now = DateTime.now();
+    final startOfToday = DateTime(now.year, now.month, now.day);
+
+    final dueTasks = tasks
+        .where((t) => _isMyTask(t) && t.isOpen && (t.isOverdue || t.isDueToday))
+        .toList()
+      ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
+
+    final upcomingVisits = <_SiteVisitEntry>[];
+    for (final s in sites) {
+      for (final v in s.visits) {
+        if (!v.visitedAt.isBefore(startOfToday)) {
+          upcomingVisits.add(_SiteVisitEntry(site: s, visit: v));
+        }
+      }
+    }
+    upcomingVisits
+        .sort((a, b) => a.visit.visitedAt.compareTo(b.visit.visitedAt));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SummaryCardShell(
+          title: 'My Tasks — Overdue & Due Today (${dueTasks.length})',
+          subtitle: 'Focus items needing attention right now.',
+          linkLabel: 'All my tasks →',
+          onLinkTap: () => widget.onOpenTasksFiltered(
+            assignee: widget.currentUser.name,
+            openOnly: true,
+            overdueOnly: false,
+          ),
+          child: dueTasks.isEmpty
+              ? const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 14),
+                  child: Text(
+                    'No overdue or due-today tasks. You are caught up.',
+                    style:
+                        TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                  ),
+                )
+              : Column(
+                  children: dueTasks.take(10).map((t) {
+                    return InkWell(
+                      onTap: () => widget.onOpenTask(t),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 11),
+                        padding: const EdgeInsets.symmetric(vertical: 9),
                         child: Row(
                           children: [
                             SizedBox(
-                              width: 68,
+                              width: 74,
                               child: Text(
-                                task.code,
+                                t.code,
                                 style: AppTypography.tabular(
                                   const TextStyle(
                                     fontSize: 12,
@@ -687,441 +1458,337 @@ class HomePanel extends StatelessWidget {
                               ),
                             ),
                             Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    task.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w500,
-                                      color: AppColors.textPrimary,
-                                    ),
-                                  ),
-                                  if (task.siteName != null)
-                                    Text(
-                                      task.siteName!,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
-                                        color: AppColors.textMuted,
-                                      ),
-                                    ),
-                                ],
+                              child: Text(
+                                t.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 13),
                               ),
                             ),
+                            JiraStatusLozenge(status: t.status),
                             const SizedBox(width: 8),
-                            JiraStatusLozenge(status: task.status),
-                            const SizedBox(width: 10),
+                            Text(
+                              t.isOverdue
+                                  ? 'Overdue · ${formatShortDate(t.dueDate)}'
+                                  : 'Due Today',
+                              style: AppTypography.tabular(
+                                TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: t.isOverdue
+                                      ? AppColors.alertRed
+                                      : AppColors.amber,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+        ),
+        const SizedBox(height: 16),
+        _SummaryCardShell(
+          title: 'Upcoming Site Visits (${upcomingVisits.length})',
+          subtitle: 'Scheduled field visits starting today.',
+          child: upcomingVisits.isEmpty
+              ? const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 14),
+                  child: Text(
+                    'No upcoming site visits scheduled.',
+                    style:
+                        TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                  ),
+                )
+              : Column(
+                  children: upcomingVisits.take(8).map((entry) {
+                    final isToday = _isSameDay(entry.visit.visitedAt, now);
+                    return InkWell(
+                      onTap: () => widget.onOpenSite(entry.site),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 9),
+                        child: Row(
+                          children: [
                             Container(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 7, vertical: 3),
                               decoration: BoxDecoration(
-                                color: task.isOverdue
-                                    ? AppColors.alertRedTint
-                                    : AppColors.amberTint,
-                                borderRadius: BorderRadius.circular(1),
+                                color: isToday
+                                    ? AppColors.emeraldTint
+                                    : AppColors.primarySoft,
+                                borderRadius: BorderRadius.circular(4),
                               ),
                               child: Text(
-                                task.isOverdue
-                                    ? 'Overdue · ${formatShortDate(task.dueDate)}'
-                                    : 'Due Today',
+                                isToday
+                                    ? 'TODAY ${formatTimeHm(entry.visit.visitedAt)}'
+                                    : formatShortDate(entry.visit.visitedAt),
                                 style: AppTypography.tabular(
                                   TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
-                                    color: task.isOverdue
-                                        ? AppColors.alertRed
-                                        : AppColors.amber,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (!isLast) const Divider(),
-                  ],
-                );
-              }).toList(),
-            ),
-    );
-  }
-
-  Widget _buildUpcomingVisitsCard(
-      BuildContext context, List<_SiteVisitEntry> visits) {
-    final now = DateTime.now();
-    return _SectionCard(
-      title: 'My Upcoming Site Visits',
-      badgeText: '${visits.length}',
-      badgeColor: AppColors.primary,
-      badgeBg: AppColors.primarySoft,
-      trailing: TextButton.icon(
-        onPressed: () => _showQuickAddVisitDialog(context),
-        icon: const Icon(Icons.add_rounded, size: 16),
-        label: const Text('Add visit'),
-      ),
-      child: visits.isEmpty
-          ? const _EmptyRow(
-              icon: Icons.event_available_outlined,
-              message: 'No upcoming site visits assigned to you.',
-            )
-          : Column(
-              children: visits.map((entry) {
-                final isLast = entry == visits.last;
-                final isToday = _isSameDay(entry.visit.visitedAt, now);
-                return Column(
-                  children: [
-                    InkWell(
-                      onTap: () => onOpenSite(entry.site),
-                      hoverColor: AppColors.rowHover,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 6, vertical: 2),
-                                  decoration: BoxDecoration(
                                     color: isToday
-                                        ? AppColors.emeraldTint
-                                        : AppColors.primarySoft,
-                                    borderRadius: BorderRadius.circular(1),
+                                        ? AppColors.emerald
+                                        : AppColors.primary,
                                   ),
-                                  child: Text(
-                                    isToday
-                                        ? 'TODAY · ${formatTimeHm(entry.visit.visitedAt)}'
-                                        : '${formatShortDate(entry.visit.visitedAt)} · ${formatTimeHm(entry.visit.visitedAt)}',
-                                    style: AppTypography.tabular(
-                                      TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: isToday
-                                            ? AppColors.emerald
-                                            : AppColors.primary,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  entry.site.projectCode,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.textMuted,
-                                  ),
-                                ),
-                                const Spacer(),
-                                AvatarStack(
-                                  members: entry.visit.visitors,
-                                  maxVisible: 4,
-                                  radius: 9.5,
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              entry.site.name,
-                              style: const TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              entry.visit.purpose,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (!isLast) const Divider(),
-                  ],
-                );
-              }).toList(),
-            ),
-    );
-  }
-
-  Widget _buildWaitingOnMeCard(List<_WaitingItem> items) {
-    return _SectionCard(
-      title: 'Waiting on Me',
-      badgeText: '${items.length}',
-      badgeColor: AppColors.cyanBlue,
-      badgeBg: AppColors.cyanBlueTint,
-      subtitle: 'Reviews & @mentions needing your attention',
-      child: items.isEmpty
-          ? const _EmptyRow(
-              icon: Icons.inbox_outlined,
-              message: 'No pending reviews or mentions.',
-            )
-          : Column(
-              children: items.take(8).map((item) {
-                final isLast = item == items.take(8).last;
-                final isMention = item.kind == _WaitingKind.mention;
-                return Column(
-                  children: [
-                    InkWell(
-                      onTap: () => onOpenTask(item.task),
-                      hoverColor: AppColors.rowHover,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 11),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              margin: const EdgeInsets.only(top: 2),
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: isMention
-                                    ? AppColors.punchOrangeTint
-                                    : AppColors.cyanBlueTint,
-                                borderRadius: BorderRadius.circular(1),
-                              ),
-                              child: Text(
-                                isMention ? 'MENTION' : 'REVIEW',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                  color: isMention
-                                      ? AppColors.punchOrange
-                                      : AppColors.cyanBlue,
                                 ),
                               ),
                             ),
                             const SizedBox(width: 10),
                             Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Text(
-                                        item.task.code,
-                                        style: AppTypography.tabular(
-                                          const TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                            color: AppColors.primary,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Expanded(
-                                        child: Text(
-                                          item.task.title,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w600,
-                                            color: AppColors.textPrimary,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    isMention
-                                        ? '${item.actor}: ${item.snippet}'
-                                        : '${item.actor} · ${item.snippet}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                ],
+                              child: Text(
+                                '${entry.site.name} — ${entry.visit.purpose}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 13),
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            Text(
-                              formatShortDate(item.timestamp),
-                              style: AppTypography.tabular(
-                                const TextStyle(
-                                  fontSize: 11.5,
-                                  color: AppColors.textMuted,
-                                ),
-                              ),
+                            AvatarStack(
+                              members: entry.visit.visitors,
+                              maxVisible: 3,
+                              radius: 10,
                             ),
                           ],
                         ),
                       ),
-                    ),
-                    if (!isLast) const Divider(),
-                  ],
-                );
-              }).toList(),
-            ),
+                    );
+                  }).toList(),
+                ),
+        ),
+      ],
     );
   }
+}
+
+class _SummaryStatCard extends StatelessWidget {
+  const _SummaryStatCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(5),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(5),
+        hoverColor: AppColors.rowHover,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(5),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceSubtle,
+                  borderRadius: BorderRadius.circular(5),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Icon(icon, size: 19, color: AppColors.textSecondary),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.tabular(
+                        const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SummaryCardShell extends StatelessWidget {
+  const _SummaryCardShell({
+    required this.title,
+    required this.subtitle,
+    required this.child,
+    this.linkLabel,
+    this.onLinkTap,
+    this.height,
+  });
+
+  final String title;
+  final String subtitle;
+  final String? linkLabel;
+  final VoidCallback? onLinkTap;
+  final double? height;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: height,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(5),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Wrap(
+            spacing: 6,
+            children: [
+              Text(
+                subtitle,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              if (linkLabel != null && onLinkTap != null)
+                InkWell(
+                  onTap: onLinkTap,
+                  child: Text(
+                    linkLabel!,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          if (height != null) Expanded(child: child) else child,
+        ],
+      ),
+    );
+  }
+}
+
+class _DonutSegment {
+  const _DonutSegment({
+    required this.label,
+    required this.count,
+    required this.color,
+    required this.status,
+  });
+
+  final String label;
+  final int count;
+  final Color color;
+  final TaskStatus status;
+}
+
+class _DonutChartPainter extends CustomPainter {
+  const _DonutChartPainter({required this.segments, required this.total});
+
+  final List<_DonutSegment> segments;
+  final int total;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final strokeWidth = 26.0;
+    final radius = (math.min(size.width, size.height) - strokeWidth) / 2;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+
+    final bgPaint = Paint()
+      ..color = AppColors.surfaceSubtle
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth;
+    canvas.drawCircle(center, radius, bgPaint);
+
+    if (total <= 0) return;
+
+    var startAngle = -math.pi / 2;
+    for (final seg in segments) {
+      if (seg.count <= 0) continue;
+      final sweep = (seg.count / total) * 2 * math.pi;
+      final paint = Paint()
+        ..color = seg.color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth
+        ..strokeCap = StrokeCap.butt;
+      canvas.drawArc(rect, startAngle, sweep - 0.02, false, paint);
+      startAngle += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DonutChartPainter oldDelegate) =>
+      oldDelegate.total != total || oldDelegate.segments != segments;
+}
+
+class _ActivityEntry {
+  const _ActivityEntry({
+    required this.actor,
+    required this.verb,
+    required this.code,
+    required this.title,
+    required this.statusLabel,
+    required this.timestamp,
+    this.quote,
+    this.task,
+    this.site,
+  });
+
+  final String actor;
+  final String verb;
+  final String code;
+  final String title;
+  final String statusLabel;
+  final DateTime timestamp;
+  final String? quote;
+  final WorkTask? task;
+  final ProjectSite? site;
 }
 
 class _SiteVisitEntry {
   const _SiteVisitEntry({required this.site, required this.visit});
   final ProjectSite site;
   final SiteVisit visit;
-}
-
-enum _WaitingKind { review, mention }
-
-class _WaitingItem {
-  const _WaitingItem({
-    required this.task,
-    required this.kind,
-    required this.actor,
-    required this.snippet,
-    required this.timestamp,
-  });
-
-  final WorkTask task;
-  final _WaitingKind kind;
-  final String actor;
-  final String snippet;
-  final DateTime timestamp;
-}
-
-class _SectionCard extends StatelessWidget {
-  const _SectionCard({
-    required this.title,
-    required this.badgeText,
-    required this.badgeColor,
-    required this.badgeBg,
-    required this.child,
-    this.subtitle,
-    this.trailing,
-  });
-
-  final String title;
-  final String badgeText;
-  final Color badgeColor;
-  final Color badgeBg;
-  final String? subtitle;
-  final Widget? trailing;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(1),
-        border: Border.all(color: AppColors.border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              title,
-                              style: const TextStyle(
-                                fontSize: 14.5,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.textPrimary,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 7, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: badgeBg,
-                              borderRadius: BorderRadius.circular(1),
-                            ),
-                            child: Text(
-                              badgeText,
-                              style: AppTypography.tabular(
-                                TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: badgeColor,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (subtitle != null) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          subtitle!,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppColors.textMuted,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                if (trailing != null) trailing!,
-              ],
-            ),
-          ),
-          const Divider(),
-          child,
-        ],
-      ),
-    );
-  }
-}
-
-class _EmptyRow extends StatelessWidget {
-  const _EmptyRow({required this.icon, required this.message});
-  final IconData icon;
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 22),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: AppColors.textMuted),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              style: const TextStyle(
-                fontSize: 13,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

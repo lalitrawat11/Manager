@@ -107,14 +107,39 @@ class _ReportsPanelState extends State<ReportsPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final periodDropdown = SizedBox(
+      width: 150,
+      child: DropdownButtonFormField<_ReportPeriod>(
+        initialValue: _period,
+        isDense: true,
+        decoration: const InputDecoration(
+          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        ),
+        items: _ReportPeriod.values
+            .map(
+              (p) => DropdownMenuItem(
+                value: p,
+                child: Text(
+                  p.label,
+                  style: const TextStyle(fontSize: 12.5),
+                ),
+              ),
+            )
+            .toList(),
+        onChanged: (v) {
+          if (v != null) setState(() => _period = v);
+        },
+      ),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Clean underline tab bar + Period selector
+        // Clean underline tab bar (+ Period selector on desktop)
         Container(
           color: AppColors.surface,
           padding: EdgeInsets.symmetric(
-            horizontal: widget.isDesktop ? 24 : 16,
+            horizontal: widget.isDesktop ? 24 : 12,
           ),
           child: Row(
             children: [
@@ -128,8 +153,10 @@ class _ReportsPanelState extends State<ReportsPanel> {
                         onTap: () => setState(() => _tab = t),
                         hoverColor: AppColors.rowHover,
                         child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 14),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: widget.isDesktop ? 16 : 12,
+                            vertical: 14,
+                          ),
                           decoration: BoxDecoration(
                             border: Border(
                               bottom: BorderSide(
@@ -157,36 +184,25 @@ class _ReportsPanelState extends State<ReportsPanel> {
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 150,
-                child: DropdownButtonFormField<_ReportPeriod>(
-                  initialValue: _period,
-                  isDense: true,
-                  decoration: const InputDecoration(
-                    contentPadding:
-                        EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                  ),
-                  items: _ReportPeriod.values
-                      .map(
-                        (p) => DropdownMenuItem(
-                          value: p,
-                          child: Text(
-                            p.label,
-                            style: const TextStyle(fontSize: 12.5),
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) setState(() => _period = v);
-                  },
-                ),
-              ),
+              if (widget.isDesktop) ...[
+                const SizedBox(width: 12),
+                periodDropdown,
+              ],
             ],
           ),
         ),
         const Divider(),
+
+        if (!widget.isDesktop)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Row(
+              children: [
+                const Spacer(),
+                periodDropdown,
+              ],
+            ),
+          ),
 
         Expanded(
           child: SingleChildScrollView(
@@ -340,7 +356,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                       horizontal: 7, vertical: 3),
                                   decoration: BoxDecoration(
                                     color: AppColors.primarySoft,
-                                    borderRadius: BorderRadius.circular(1),
+                                    borderRadius: BorderRadius.circular(5),
                                   ),
                                   child: Text(
                                     h.project.code,
@@ -391,7 +407,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                             value: h.progress,
                                             minHeight: 6,
                                             borderRadius:
-                                                BorderRadius.circular(1),
+                                                BorderRadius.circular(5),
                                             backgroundColor:
                                                 AppColors.surfaceSubtle,
                                             color: h.overdue > 0
@@ -425,7 +441,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                     color: h.overdue > 0
                                         ? AppColors.alertRedTint
                                         : AppColors.amberTint,
-                                    borderRadius: BorderRadius.circular(1),
+                                    borderRadius: BorderRadius.circular(5),
                                   ),
                                   child: Text(
                                     h.overdue > 0
@@ -473,13 +489,13 @@ class _ReportsPanelState extends State<ReportsPanel> {
                     overdueOnly: false,
                     openOnly: false,
                   ),
-                  borderRadius: BorderRadius.circular(1),
+                  borderRadius: BorderRadius.circular(5),
                   child: Container(
                     width: 160,
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: AppColors.surfaceSubtle,
-                      borderRadius: BorderRadius.circular(1),
+                      borderRadius: BorderRadius.circular(5),
                       border: Border.all(color: AppColors.border),
                     ),
                     child: Column(
@@ -710,7 +726,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                 color: activeFilterCount > 0
                     ? AppColors.primarySoft
                     : AppColors.surface,
-                borderRadius: BorderRadius.circular(1),
+                borderRadius: BorderRadius.circular(5),
                 border: Border.all(
                   color: activeFilterCount > 0
                       ? AppColors.primary.withValues(alpha: 0.4)
@@ -840,7 +856,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                               .clamp(0.0, 1.0),
                                           minHeight: 6,
                                           borderRadius:
-                                              BorderRadius.circular(1),
+                                              BorderRadius.circular(5),
                                           backgroundColor:
                                               AppColors.surfaceSubtle,
                                           color: level.fg,
@@ -1055,7 +1071,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                           horizontal: 7, vertical: 3),
                                       decoration: BoxDecoration(
                                         color: AppColors.primarySoft,
-                                        borderRadius: BorderRadius.circular(1),
+                                        borderRadius: BorderRadius.circular(5),
                                       ),
                                       child: Text(
                                         p.code,
@@ -1105,7 +1121,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                     child: LinearProgressIndicator(
                                       value: progress,
                                       minHeight: 6,
-                                      borderRadius: BorderRadius.circular(1),
+                                      borderRadius: BorderRadius.circular(5),
                                       backgroundColor: AppColors.surfaceSubtle,
                                       color: AppColors.primary,
                                     ),
@@ -1226,7 +1242,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                             LinearProgressIndicator(
                               value: progress,
                               minHeight: 5,
-                              borderRadius: BorderRadius.circular(1),
+                              borderRadius: BorderRadius.circular(5),
                               backgroundColor: AppColors.surfaceSubtle,
                               color: AppColors.primary,
                             ),
@@ -1411,7 +1427,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                     color: s.lastVisitedAt == null
                                         ? AppColors.alertRedTint
                                         : AppColors.amberTint,
-                                    borderRadius: BorderRadius.circular(1),
+                                    borderRadius: BorderRadius.circular(5),
                                   ),
                                   child: Text(
                                     s.lastVisitedAt == null
@@ -1524,7 +1540,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                         child: LinearProgressIndicator(
                           value: (s.count / maxSiteVisits).clamp(0.0, 1.0),
                           minHeight: 6,
-                          borderRadius: BorderRadius.circular(1),
+                          borderRadius: BorderRadius.circular(5),
                           backgroundColor: AppColors.surfaceSubtle,
                           color: AppColors.primary,
                         ),
@@ -1611,7 +1627,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                       child: LinearProgressIndicator(
                         value: (p.count / maxPersonVisits).clamp(0.0, 1.0),
                         minHeight: 6,
-                        borderRadius: BorderRadius.circular(1),
+                        borderRadius: BorderRadius.circular(5),
                         backgroundColor: AppColors.surfaceSubtle,
                         color: AppColors.cyanBlue,
                       ),
@@ -1745,7 +1761,7 @@ class _ReportCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(1),
+        borderRadius: BorderRadius.circular(5),
         border: Border.all(color: AppColors.border),
       ),
       clipBehavior: Clip.antiAlias,
@@ -1816,15 +1832,15 @@ class _ReportKpiCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: AppColors.surface,
-      borderRadius: BorderRadius.circular(1),
+      borderRadius: BorderRadius.circular(5),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(1),
+        borderRadius: BorderRadius.circular(5),
         hoverColor: AppColors.rowHover,
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(1),
+            borderRadius: BorderRadius.circular(5),
             border: Border.all(color: AppColors.border),
           ),
           child: Column(
@@ -1836,7 +1852,7 @@ class _ReportKpiCard extends StatelessWidget {
                     padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
                       color: tint,
-                      borderRadius: BorderRadius.circular(1),
+                      borderRadius: BorderRadius.circular(5),
                     ),
                     child: Icon(icon, size: 16, color: accent),
                   ),
@@ -1936,7 +1952,7 @@ class _ClickableNumber extends StatelessWidget {
     if (onTap == null) return child;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(1),
+      borderRadius: BorderRadius.circular(5),
       child: child,
     );
   }
@@ -1989,7 +2005,7 @@ class _LegendPill extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(1),
+        borderRadius: BorderRadius.circular(5),
       ),
       child: Text(
         label,

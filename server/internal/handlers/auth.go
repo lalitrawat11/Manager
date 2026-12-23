@@ -195,6 +195,92 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
+func (h *AuthHandler) Refresh(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		RefreshToken string `json:"refresh_token"`
+	}
+	if err := DecodeJSON(r, &body); err != nil || strings.TrimSpace(body.RefreshToken) == "" {
+		WriteError(w, http.StatusBadRequest, "refresh_token is required")
+		return
+	}
+
+	var (
+		userID      string
+		employeeID  *string
+		username    string
+		email       string
+		fullName    string
+		designation *string
+		isActive    bool
+	)
+	err := h.DB.QueryRow(r.Context(), `
+		SELECT u.user_id::text,
+		       u.employee_id::text,
+		       u.username,
+		       u.email,
+		       COALESCE(NULLIF(trim(concat(e.first_name, ' ', e.last_name)), ''), u.username),
+		       e.designation,
+		       u.is_active
+		FROM wms.user_sessions s
+		JOIN wms.users u ON u.user_id = s.user_id
+		LEFT JOIN wms.employees e ON e.employee_id = u.employee_id
+		WHERE s.refresh_token_hash = $1
+		  AND s.revoked_at IS NULL
+		  AND s.expires_at > now()
+		LIMIT 1
+	`, sha256Hex(body.RefreshToken)).Scan(&userID, &employeeID, &username, &email, &fullName, &designation, &isActive)
+	if err != nil || !isActive {
+		WriteError(w, http.StatusUnauthorized, "invalid or expired refresh token")
+		return
+	}
+
+	roles, perms, err := h.loadRolesAndPermissions(r, userID)
+	if err != nil {
+		WriteError(w, http.StatusInternalServerError, "failed to load roles")
+		return
+	}
+
+	eid := ""
+	if employeeID != nil {
+		eid = *employeeID
+	}
+
+	now := time.Now()
+	claims := middleware.AuthClaims{
+		UserID:      userID,
+		EmployeeID:  eid,
+		Roles:       roles,
+		Permissions: perms,
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject:   userID,
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(now.Add(h.Cfg.AccessTokenTTL)),
+		},
+	}
+
+	accessToken, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString([]byte(h.Cfg.JWTSecret))
+	if err != nil {
+		WriteError(w, http.StatusInternalServerError, "failed to sign token")
+		return
+	}
+
+	WriteJSON(w, http.StatusOK, map[string]any{
+		"access_token":  accessToken,
+		"refresh_token": body.RefreshToken,
+		"expires_in":    int(h.Cfg.AccessTokenTTL.Seconds()),
+		"user": models.UserProfile{
+			UserID:      userID,
+			EmployeeID:  employeeID,
+			Username:    username,
+			Email:       email,
+			FullName:    fullName,
+			Designation: designation,
+			Roles:       roles,
+			Permissions: perms,
+		},
+	})
+}
+
 type registerRequest struct {
 	Username   string  `json:"username"`
 	Email      string  `json:"email"`

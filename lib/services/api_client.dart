@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import 'browser_helpers.dart';
+
 class ApiException implements Exception {
   ApiException(this.statusCode, this.message);
   final int statusCode;
@@ -101,8 +103,14 @@ class ApiClient {
       }),
     );
     final data = _decodeResponse(res) as Map<String, dynamic>;
+    _session = _parseAuthSession(data);
+    saveStoredRefreshToken(_session!.refreshToken);
+    return _session!;
+  }
+
+  AuthSession _parseAuthSession(Map<String, dynamic> data) {
     final user = data['user'] as Map<String, dynamic>;
-    _session = AuthSession(
+    return AuthSession(
       accessToken: data['access_token'] as String,
       refreshToken: (data['refresh_token'] as String?) ?? '',
       userId: user['user_id'] as String,
@@ -113,11 +121,31 @@ class ApiClient {
       roles: List<String>.from((user['roles'] as List?) ?? const []),
       permissions: List<String>.from((user['permissions'] as List?) ?? const []),
     );
-    return _session!;
+  }
+
+  /// Attempts to restore a persisted session after page reload (F5).
+  Future<AuthSession?> restoreSession() async {
+    final savedRefresh = loadStoredRefreshToken();
+    if (savedRefresh == null || savedRefresh.isEmpty) return null;
+    try {
+      final res = await _http.post(
+        _uri('/auth/refresh'),
+        headers: _headers(),
+        body: jsonEncode({'refresh_token': savedRefresh}),
+      );
+      final data = _decodeResponse(res) as Map<String, dynamic>;
+      _session = _parseAuthSession(data);
+      saveStoredRefreshToken(_session!.refreshToken);
+      return _session;
+    } catch (_) {
+      saveStoredRefreshToken(null);
+      _session = null;
+      return null;
+    }
   }
 
   Future<void> logout() async {
-    final refresh = _session?.refreshToken;
+    final refresh = _session?.refreshToken ?? loadStoredRefreshToken();
     try {
       if (refresh != null && refresh.isNotEmpty) {
         await _http.post(
@@ -128,6 +156,7 @@ class ApiClient {
       }
     } finally {
       _session = null;
+      saveStoredRefreshToken(null);
     }
   }
 
@@ -203,6 +232,19 @@ class ApiClient {
       body: jsonEncode(payload),
     );
     return _decodeResponse(res) as Map<String, dynamic>;
+  }
+
+  Future<void> toggleSiteMember({
+    required String siteId,
+    required String employeeId,
+    bool remove = false,
+  }) async {
+    final res = await _http.post(
+      _uri('/sites/$siteId/members'),
+      headers: _headers(),
+      body: jsonEncode({'employee_id': employeeId, 'remove': remove}),
+    );
+    _decodeResponse(res);
   }
 
   Future<List<Map<String, dynamic>>> fetchSiteVisits(String siteId) async {
@@ -368,5 +410,119 @@ class ApiClient {
     final streamed = await req.send();
     final res = await http.Response.fromStream(streamed);
     return _decodeResponse(res) as Map<String, dynamic>;
+  }
+
+  Future<Uint8List> downloadAttachmentBytes(String attachmentId) async {
+    final res = await _http.get(
+      _uri('/attachments/$attachmentId'),
+      headers: _headers(jsonBody: false),
+    );
+    if (res.statusCode >= 200 && res.statusCode < 300) {
+      return res.bodyBytes;
+    }
+    throw ApiException(res.statusCode, 'Failed to download attachment');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Notifications
+  // ---------------------------------------------------------------------------
+  Future<Map<String, dynamic>> fetchNotifications() async {
+    final res = await _http.get(
+      _uri('/notifications'),
+      headers: _headers(jsonBody: false),
+    );
+    return _decodeResponse(res) as Map<String, dynamic>;
+  }
+
+  Future<void> markNotificationRead(String notificationId) async {
+    final res = await _http.post(
+      _uri('/notifications/$notificationId/read'),
+      headers: _headers(jsonBody: false),
+    );
+    _decodeResponse(res);
+  }
+
+  Future<void> markAllNotificationsRead() async {
+    final res = await _http.post(
+      _uri('/notifications/read-all'),
+      headers: _headers(jsonBody: false),
+    );
+    _decodeResponse(res);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Admin: Departments, Employees, Users & Audit Logs
+  // ---------------------------------------------------------------------------
+  Future<List<Map<String, dynamic>>> fetchDepartments() async {
+    final res = await _http.get(
+      _uri('/departments'),
+      headers: _headers(jsonBody: false),
+    );
+    final data = _decodeResponse(res) as Map<String, dynamic>;
+    return List<Map<String, dynamic>>.from(data['departments'] as List);
+  }
+
+  Future<Map<String, dynamic>> createDepartment({
+    required String departmentName,
+    String? description,
+  }) async {
+    final res = await _http.post(
+      _uri('/departments'),
+      headers: _headers(),
+      body: jsonEncode({
+        'department_name': departmentName,
+        'description': description,
+      }),
+    );
+    return _decodeResponse(res) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> createEmployee(Map<String, dynamic> payload) async {
+    final res = await _http.post(
+      _uri('/employees'),
+      headers: _headers(),
+      body: jsonEncode(payload),
+    );
+    return _decodeResponse(res) as Map<String, dynamic>;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchUsers() async {
+    final res = await _http.get(
+      _uri('/users'),
+      headers: _headers(jsonBody: false),
+    );
+    final data = _decodeResponse(res) as Map<String, dynamic>;
+    return List<Map<String, dynamic>>.from(data['users'] as List);
+  }
+
+  Future<Map<String, dynamic>> createUser({
+    required String username,
+    required String email,
+    required String password,
+    required String role,
+    String? employeeId,
+  }) async {
+    final res = await _http.post(
+      _uri('/users'),
+      headers: _headers(),
+      body: jsonEncode({
+        'username': username,
+        'email': email,
+        'password': password,
+        'role': role,
+        if (employeeId != null && employeeId.isNotEmpty)
+          'employee_id': employeeId,
+      }),
+    );
+    return _decodeResponse(res) as Map<String, dynamic>;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchAuditLogs() async {
+    final res = await _http.get(
+      _uri('/audit-logs'),
+      headers: _headers(jsonBody: false),
+    );
+    final data = _decodeResponse(res) as Map<String, dynamic>;
+    return List<Map<String, dynamic>>.from(data['audit_logs'] as List);
   }
 }
