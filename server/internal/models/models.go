@@ -114,15 +114,16 @@ type Task struct {
 }
 
 type TaskComment struct {
-	CommentID    string            `json:"comment_id"`
-	TaskID       string            `json:"task_id"`
-	EmployeeID   *string           `json:"employee_id,omitempty"`
-	AuthorName   string            `json:"author_name,omitempty"`
-	CommentText  string            `json:"comment_text"`
-	ContentDelta json.RawMessage   `json:"content_delta,omitempty"`
-	Attachments  []TaskAttachment  `json:"attachments,omitempty"`
-	CreatedAt    time.Time         `json:"created_at"`
-	UpdatedAt    time.Time         `json:"updated_at"`
+	CommentID       string           `json:"comment_id"`
+	TaskID          string           `json:"task_id"`
+	ParentCommentID *string          `json:"parent_comment_id,omitempty"`
+	EmployeeID      *string          `json:"employee_id,omitempty"`
+	AuthorName      string           `json:"author_name,omitempty"`
+	CommentText     string           `json:"comment_text"`
+	ContentDelta    json.RawMessage  `json:"content_delta,omitempty"`
+	Attachments     []TaskAttachment `json:"attachments,omitempty"`
+	CreatedAt       time.Time        `json:"created_at"`
+	UpdatedAt       time.Time        `json:"updated_at"`
 }
 
 type TaskAttachment struct {

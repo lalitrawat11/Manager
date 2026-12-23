@@ -358,7 +358,7 @@ func (h *TaskHandler) LogTime(w http.ResponseWriter, r *http.Request) {
 func (h *TaskHandler) ListComments(w http.ResponseWriter, r *http.Request) {
 	taskID := chi.URLParam(r, "taskId")
 	rows, err := h.DB.Query(r.Context(), `
-		SELECT c.comment_id::text, c.task_id::text, c.employee_id::text,
+		SELECT c.comment_id::text, c.task_id::text, c.parent_comment_id::text, c.employee_id::text,
 		       COALESCE(trim(concat(e.first_name, ' ', e.last_name)), 'Unknown'),
 		       c.comment_text, c.content_delta, c.created_at, c.updated_at
 		FROM wms.task_comments c
@@ -377,7 +377,7 @@ func (h *TaskHandler) ListComments(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var c models.TaskComment
 		if err := rows.Scan(
-			&c.CommentID, &c.TaskID, &c.EmployeeID, &c.AuthorName,
+			&c.CommentID, &c.TaskID, &c.ParentCommentID, &c.EmployeeID, &c.AuthorName,
 			&c.CommentText, &c.ContentDelta, &c.CreatedAt, &c.UpdatedAt,
 		); err != nil {
 			WriteError(w, http.StatusInternalServerError, "failed to scan comment")
@@ -474,6 +474,7 @@ func (h *TaskHandler) AddComment(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		CommentText        string          `json:"comment_text"`
 		ContentDelta       json.RawMessage `json:"content_delta"`
+		ParentCommentID    string          `json:"parent_comment_id"`
 		MentionEmployeeIDs []string        `json:"mention_employee_ids"`
 	}
 	if err := DecodeJSON(r, &req); err != nil {
@@ -495,12 +496,12 @@ func (h *TaskHandler) AddComment(w http.ResponseWriter, r *http.Request) {
 
 	var c models.TaskComment
 	err = tx.QueryRow(r.Context(), `
-		INSERT INTO wms.task_comments (task_id, employee_id, comment_text, content_delta)
-		VALUES ($1::uuid, NULLIF($2::text, '')::uuid, $3, $4)
-		RETURNING comment_id::text, task_id::text, employee_id::text,
+		INSERT INTO wms.task_comments (task_id, parent_comment_id, employee_id, comment_text, content_delta)
+		VALUES ($1::uuid, NULLIF($2::text, '')::uuid, NULLIF($3::text, '')::uuid, $4, $5)
+		RETURNING comment_id::text, task_id::text, parent_comment_id::text, employee_id::text,
 		          comment_text, content_delta, created_at, updated_at
-	`, taskID, claims.EmployeeID, req.CommentText, req.ContentDelta).Scan(
-		&c.CommentID, &c.TaskID, &c.EmployeeID, &c.CommentText, &c.ContentDelta, &c.CreatedAt, &c.UpdatedAt,
+	`, taskID, strings.TrimSpace(req.ParentCommentID), claims.EmployeeID, req.CommentText, req.ContentDelta).Scan(
+		&c.CommentID, &c.TaskID, &c.ParentCommentID, &c.EmployeeID, &c.CommentText, &c.ContentDelta, &c.CreatedAt, &c.UpdatedAt,
 	)
 	if err != nil {
 		WriteError(w, http.StatusBadRequest, "failed to create comment: "+err.Error())

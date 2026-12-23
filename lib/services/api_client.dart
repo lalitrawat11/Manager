@@ -351,6 +351,7 @@ class ApiClient {
     required String taskId,
     required String commentText,
     required List<dynamic> contentDelta,
+    String? parentCommentId,
     List<String> mentionEmployeeIds = const [],
   }) async {
     final res = await _http.post(
@@ -359,6 +360,8 @@ class ApiClient {
       body: jsonEncode({
         'comment_text': commentText,
         'content_delta': contentDelta,
+        if (parentCommentId != null && parentCommentId.isNotEmpty)
+          'parent_comment_id': parentCommentId,
         'mention_employee_ids': mentionEmployeeIds,
       }),
     );

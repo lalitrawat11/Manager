@@ -1033,11 +1033,13 @@ class _DashboardShellState extends State<DashboardShell> {
   void _addComment(
     WorkTask task,
     List<dynamic> deltaJson,
-    List<AttachedDocument> attachments,
-  ) {
+    List<AttachedDocument> attachments, {
+    String? parentCommentId,
+  }) {
     final now = DateTime.now();
     final localComment = TaskComment(
       id: 'cmt-${now.microsecondsSinceEpoch}',
+      parentCommentId: parentCommentId,
       authorName: _currentUser.name,
       authorInitials: _currentUser.initials,
       createdAt: now,
@@ -1068,6 +1070,7 @@ class _DashboardShellState extends State<DashboardShell> {
         taskId: task.id,
         commentText: textToSend,
         contentDelta: deltaJson,
+        parentCommentId: parentCommentId,
         mentionEmployeeIds: mentionedIds,
       )
           .then((created) async {
@@ -1129,7 +1132,8 @@ class _DashboardShellState extends State<DashboardShell> {
 
   void _deleteComment(WorkTask task, String commentId) {
     setState(() {
-      task.comments.removeWhere((c) => c.id == commentId);
+      task.comments.removeWhere(
+          (c) => c.id == commentId || c.parentCommentId == commentId);
       task.updatedAt = DateTime.now();
       task.version += 1;
     });
@@ -1173,6 +1177,7 @@ class _DashboardShellState extends State<DashboardShell> {
 
         return TaskComment(
           id: c['comment_id'] as String,
+          parentCommentId: c['parent_comment_id'] as String?,
           authorName: author,
           authorInitials: initials,
           createdAt: DateTime.tryParse((c['created_at'] as String?) ?? '') ??
@@ -1489,8 +1494,9 @@ class _DashboardShellState extends State<DashboardShell> {
                   _toggleCollaborator(task, m);
                   setPageState(() {});
                 },
-                onAddComment: (ops, files) {
-                  _addComment(task, ops, files);
+                onAddComment: (ops, files, {parentCommentId}) {
+                  _addComment(task, ops, files,
+                      parentCommentId: parentCommentId);
                   setPageState(() {});
                 },
                 onUpdateComment: (id, ops, files) {
@@ -1520,10 +1526,8 @@ class _DashboardShellState extends State<DashboardShell> {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isDesktop = constraints.maxWidth >= 980;
-        final mainPage = _buildMainSection(isDesktop: isDesktop);
+    final isDesktop = MediaQuery.sizeOf(context).width >= 980;
+    final mainPage = _buildMainSection(isDesktop: isDesktop);
 
         if (isDesktop) {
           void selectSection(NavSection s) {
@@ -1795,8 +1799,6 @@ class _DashboardShellState extends State<DashboardShell> {
             }),
           ),
         );
-      },
-    );
   }
 
   Widget _buildDesktopBody(Widget mainPage) {
@@ -1823,7 +1825,8 @@ class _DashboardShellState extends State<DashboardShell> {
         onStatusChanged: (s) => _updateTaskStatus(t, s),
         onPriorityChanged: (p) => _updateTaskPriority(t, p),
         onToggleCollaborator: (m) => _toggleCollaborator(t, m),
-        onAddComment: (ops, files) => _addComment(t, ops, files),
+        onAddComment: (ops, files, {parentCommentId}) =>
+            _addComment(t, ops, files, parentCommentId: parentCommentId),
         onUpdateComment: (id, ops, files) => _updateComment(t, id, ops, files),
         onDeleteComment: (id) => _deleteComment(t, id),
         onDueDateChanged: (d) => _updateTaskDueDate(t, d),
@@ -2029,54 +2032,68 @@ class _MobileBottomTabBar extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: NavSection.values.map((section) {
-              final isSelected = section == selected;
-              return InkWell(
-                onTap: () => onSelect(section),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(
-                        color: isSelected
-                            ? AppColors.primary
-                            : Colors.transparent,
-                        width: 2.5,
-                      ),
-                    ),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        isSelected ? section.selectedIcon : section.icon,
-                        size: 19,
-                        color: isSelected
-                            ? AppColors.primary
-                            : AppColors.textSecondary,
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        section.label,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight:
-                              isSelected ? FontWeight.w700 : FontWeight.w500,
-                          color: isSelected
-                              ? AppColors.primary
-                              : AppColors.textSecondary,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            const visibleCount = 5;
+            final total = NavSection.values.length;
+            final itemWidth = constraints.maxWidth /
+                (total < visibleCount ? total : visibleCount);
+            return SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              child: Row(
+                children: NavSection.values.map((section) {
+                  final isSelected = section == selected;
+                  return InkWell(
+                    onTap: () => onSelect(section),
+                    child: Container(
+                      width: itemWidth,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 4, vertical: 10),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(
+                            color: isSelected
+                                ? AppColors.primary
+                                : Colors.transparent,
+                            width: 2.5,
+                          ),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isSelected ? section.selectedIcon : section.icon,
+                            size: 19,
+                            color: isSelected
+                                ? AppColors.primary
+                                : AppColors.textSecondary,
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            section.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: isSelected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: isSelected
+                                  ? AppColors.primary
+                                  : AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            );
+          },
         ),
       ),
     );

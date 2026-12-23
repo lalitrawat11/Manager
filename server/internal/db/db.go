@@ -31,5 +31,11 @@ func Connect(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 		return nil, fmt.Errorf("ping postgres: %w", err)
 	}
 
+	// Ensure lightweight additive schema columns exist on startup.
+	_, _ = pool.Exec(pingCtx, `
+		ALTER TABLE wms.task_comments
+		    ADD COLUMN IF NOT EXISTS parent_comment_id uuid REFERENCES wms.task_comments(comment_id) ON DELETE CASCADE
+	`)
+
 	return pool, nil
 }

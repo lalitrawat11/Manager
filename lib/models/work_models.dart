@@ -249,6 +249,7 @@ class ProjectSite {
 class TaskComment {
   TaskComment({
     required this.id,
+    this.parentCommentId,
     required this.authorName,
     required this.authorInitials,
     required this.createdAt,
@@ -258,6 +259,7 @@ class TaskComment {
   }) : attachments = attachments ?? [];
 
   final String id;
+  final String? parentCommentId;
   final String authorName;
   final String authorInitials;
   final DateTime createdAt;

@@ -41,8 +41,9 @@ class TaskDetailPanel extends StatefulWidget {
   final ValueChanged<TeamMember> onToggleCollaborator;
   final void Function(
     List<dynamic> deltaJson,
-    List<AttachedDocument> attachments,
-  ) onAddComment;
+    List<AttachedDocument> attachments, {
+    String? parentCommentId,
+  }) onAddComment;
   final void Function(
     String commentId,
     List<dynamic> deltaJson,
@@ -68,6 +69,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
   bool _isComposerOpen = false;
   bool _showMarkdownPreview = false;
   String? _editingCommentId;
+  TaskComment? _replyingTo;
   List<AttachedDocument> _pendingAttachments = [];
 
   QuillController? _composerController;
@@ -95,6 +97,19 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
     _composerController = QuillController.basic();
     setState(() {
       _editingCommentId = null;
+      _replyingTo = null;
+      _pendingAttachments = [];
+      _isComposerOpen = true;
+      _showMarkdownPreview = false;
+    });
+  }
+
+  void _openReplyComposer(TaskComment parent) {
+    _composerController?.dispose();
+    _composerController = QuillController.basic();
+    setState(() {
+      _editingCommentId = null;
+      _replyingTo = parent;
       _pendingAttachments = [];
       _isComposerOpen = true;
       _showMarkdownPreview = false;
@@ -109,6 +124,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
     );
     setState(() {
       _editingCommentId = comment.id;
+      _replyingTo = null;
       _pendingAttachments = List<AttachedDocument>.from(comment.attachments);
       _isComposerOpen = true;
       _showMarkdownPreview = false;
@@ -122,6 +138,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
       setState(() {
         _isComposerOpen = false;
         _editingCommentId = null;
+        _replyingTo = null;
         _pendingAttachments = [];
         _showMarkdownPreview = false;
       });
@@ -147,7 +164,11 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
     if (_editingCommentId != null) {
       widget.onUpdateComment(_editingCommentId!, ops, files);
     } else {
-      widget.onAddComment(ops, files);
+      widget.onAddComment(
+        ops,
+        files,
+        parentCommentId: _replyingTo?.parentCommentId ?? _replyingTo?.id,
+      );
     }
     _closeComposer();
   }
@@ -204,12 +225,9 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
   @override
   Widget build(BuildContext context) {
     final task = widget.task;
+    final isWide = MediaQuery.sizeOf(context).width >= 900;
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isWide = constraints.maxWidth >= 900;
-
-        return Column(
+    return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Breadcrumb bar (Linear / Jira full issue page header)
@@ -337,8 +355,6 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
             ),
           ],
         );
-      },
-    );
   }
 
   Widget _buildMainContent(WorkTask task) {
@@ -525,19 +541,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
             ),
           )
         else
-          ...task.comments.map(
-            (comment) => Padding(
-              padding: const EdgeInsets.only(bottom: 14),
-              child: _CommentItemCard(
-                key: ValueKey(
-                    '${comment.id}-${comment.updatedAt?.microsecondsSinceEpoch ?? 0}'),
-                comment: comment,
-                onEdit: () => _openEditCommentComposer(comment),
-                onDelete: () => widget.onDeleteComment(comment.id),
-                onOpenAttachment: widget.onOpenAttachment,
-              ),
-            ),
-          ),
+          ..._buildThreadedComments(task.comments),
       ],
     );
   }
@@ -1186,14 +1190,51 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (_replyingTo != null) ...[
+            Container(
+              color: AppColors.primarySoft.withValues(alpha: 0.6),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: Row(
+                children: [
+                  const Icon(Icons.reply_rounded,
+                      size: 14, color: AppColors.primary),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Replying to ${_replyingTo!.authorName}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => setState(() => _replyingTo = null),
+                    borderRadius: BorderRadius.circular(5),
+                    child: const Icon(Icons.close_rounded,
+                        size: 15, color: AppColors.primary),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(),
+          ],
           if (!_showMarkdownPreview) ...[
             Container(
               color: AppColors.surfaceSubtle,
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               child: QuillSimpleToolbar(
                 controller: ctrl,
                 config: const QuillSimpleToolbarConfig(
                   multiRowsDisplay: false,
+                  toolbarSectionSpacing: 2,
+                  toolbarIconAlignment: WrapAlignment.start,
+                  buttonOptions: QuillSimpleToolbarButtonOptions(
+                    base: QuillToolbarBaseButtonOptions(iconSize: 14),
+                  ),
                   showFontFamily: false,
                   showFontSize: false,
                   showSubscript: false,
@@ -1240,12 +1281,35 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                 focusNode: _composerFocusNode,
                 scrollController: _composerScrollController,
                 config: const QuillEditorConfig(
-                  placeholder:
-                      'Write a comment... (Supports bold, lists, code, links & Hindi Unicode)',
+                  placeholder: 'Write a comment...',
                   autoFocus: true,
-                  minHeight: 110,
-                  maxHeight: 220,
-                  padding: EdgeInsets.only(bottom: 12),
+                  minHeight: 88,
+                  maxHeight: 200,
+                  padding: EdgeInsets.only(bottom: 8),
+                  customStyles: DefaultStyles(
+                    paragraph: DefaultTextBlockStyle(
+                      TextStyle(
+                        fontSize: 13.5,
+                        height: 1.45,
+                        color: AppColors.textPrimary,
+                      ),
+                      HorizontalSpacing.zero,
+                      VerticalSpacing.zero,
+                      VerticalSpacing.zero,
+                      null,
+                    ),
+                    placeHolder: DefaultTextBlockStyle(
+                      TextStyle(
+                        fontSize: 13.5,
+                        height: 1.45,
+                        color: AppColors.textMuted,
+                      ),
+                      HorizontalSpacing.zero,
+                      VerticalSpacing.zero,
+                      VerticalSpacing.zero,
+                      null,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -1319,57 +1383,182 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
             ),
           ],
           const Divider(),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            child: Row(
-              children: [
-                FilledButton(
-                  onPressed: _submitComment,
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 9),
-                  ),
-                  child: Text(
-                      _editingCommentId == null ? 'Save' : 'Update comment'),
+          Builder(
+            builder: (ctx) {
+              final isCompact = MediaQuery.sizeOf(ctx).width < 600;
+              return Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                child: Row(
+                  children: [
+                    FilledButton(
+                      onPressed: _submitComment,
+                      style: FilledButton.styleFrom(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isCompact ? 12 : 14,
+                          vertical: isCompact ? 7 : 9,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: Text(
+                        _editingCommentId == null
+                            ? 'Save'
+                            : (isCompact ? 'Update' : 'Update comment'),
+                        style: TextStyle(fontSize: isCompact ? 12.5 : 13),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    OutlinedButton(
+                      onPressed: _closeComposer,
+                      style: OutlinedButton.styleFrom(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isCompact ? 10 : 12,
+                          vertical: isCompact ? 7 : 9,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: Text(
+                        'Cancel',
+                        style: TextStyle(fontSize: isCompact ? 12.5 : 13),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    if (isCompact)
+                      Tooltip(
+                        message: 'Attach file',
+                        child: InkWell(
+                          onTap: _pickAndUploadDocuments,
+                          borderRadius: BorderRadius.circular(5),
+                          child: Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(5),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: const Icon(
+                              Icons.attach_file_rounded,
+                              size: 16,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      OutlinedButton.icon(
+                        onPressed: _pickAndUploadDocuments,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.primary,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 11, vertical: 9),
+                        ),
+                        icon: const Icon(Icons.attach_file_rounded, size: 15),
+                        label: const Text('Attach file'),
+                      ),
+                    const Spacer(),
+                    TextButton.icon(
+                      onPressed: () => setState(
+                          () => _showMarkdownPreview = !_showMarkdownPreview),
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isCompact ? 6 : 10,
+                          vertical: 6,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: Icon(
+                        _showMarkdownPreview
+                            ? Icons.edit_outlined
+                            : Icons.code_rounded,
+                        size: 15,
+                      ),
+                      label: Text(
+                        _showMarkdownPreview ? 'Editor' : 'MD',
+                        style: TextStyle(fontSize: isCompact ? 12 : 13),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                OutlinedButton(
-                  onPressed: _closeComposer,
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 9),
-                  ),
-                  child: const Text('Cancel'),
-                ),
-                const SizedBox(width: 8),
-                OutlinedButton.icon(
-                  onPressed: _pickAndUploadDocuments,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.primary,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 11, vertical: 9),
-                  ),
-                  icon: const Icon(Icons.attach_file_rounded, size: 15),
-                  label: const Text('Attach file'),
-                ),
-                const Spacer(),
-                TextButton.icon(
-                  onPressed: () => setState(
-                      () => _showMarkdownPreview = !_showMarkdownPreview),
-                  icon: Icon(
-                    _showMarkdownPreview
-                        ? Icons.edit_outlined
-                        : Icons.code_rounded,
-                    size: 15,
-                  ),
-                  label: Text(_showMarkdownPreview ? 'Editor' : 'MD'),
-                ),
-              ],
-            ),
+              );
+            },
           ),
         ],
       ),
     );
+  }
+
+  List<Widget> _buildThreadedComments(List<TaskComment> comments) {
+    final ids = comments.map((c) => c.id).toSet();
+    final roots = comments
+        .where(
+            (c) => c.parentCommentId == null || !ids.contains(c.parentCommentId))
+        .toList();
+    final repliesByRoot = <String, List<TaskComment>>{};
+    for (final c in comments) {
+      if (c.parentCommentId != null && ids.contains(c.parentCommentId)) {
+        repliesByRoot.putIfAbsent(c.parentCommentId!, () => []).add(c);
+      }
+    }
+    for (final list in repliesByRoot.values) {
+      list.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    }
+
+    return roots.map((root) {
+      final replies = repliesByRoot[root.id] ?? const <TaskComment>[];
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _CommentItemCard(
+              key: ValueKey(
+                  '${root.id}-${root.updatedAt?.microsecondsSinceEpoch ?? 0}'),
+              comment: root,
+              onReply: () => _openReplyComposer(root),
+              onEdit: () => _openEditCommentComposer(root),
+              onDelete: () => widget.onDeleteComment(root.id),
+              onOpenAttachment: widget.onOpenAttachment,
+            ),
+            if (replies.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(left: 26, top: 8),
+                child: Container(
+                  padding: const EdgeInsets.only(left: 12),
+                  decoration: const BoxDecoration(
+                    border: Border(
+                      left: BorderSide(color: AppColors.borderStrong, width: 2),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: replies
+                        .map(
+                          (reply) => Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: _CommentItemCard(
+                              key: ValueKey(
+                                  '${reply.id}-${reply.updatedAt?.microsecondsSinceEpoch ?? 0}'),
+                              comment: reply,
+                              isReply: true,
+                              onReply: () => _openReplyComposer(root),
+                              onEdit: () => _openEditCommentComposer(reply),
+                              onDelete: () => widget.onDeleteComment(reply.id),
+                              onOpenAttachment: widget.onOpenAttachment,
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }).toList();
   }
 
   IconData _iconForMime(String mime) {
@@ -1466,15 +1655,19 @@ class _CommentItemCard extends StatefulWidget {
   const _CommentItemCard({
     super.key,
     required this.comment,
+    required this.onReply,
     required this.onEdit,
     required this.onDelete,
     this.onOpenAttachment,
+    this.isReply = false,
   });
 
   final TaskComment comment;
+  final VoidCallback onReply;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
   final ValueChanged<AttachedDocument>? onOpenAttachment;
+  final bool isReply;
 
   @override
   State<_CommentItemCard> createState() => _CommentItemCardState();
@@ -1510,12 +1703,12 @@ class _CommentItemCardState extends State<_CommentItemCard> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         CircleAvatar(
-          radius: 15,
+          radius: widget.isReply ? 13 : 15,
           backgroundColor: AppColors.primarySoft,
           child: Text(
             c.authorInitials,
-            style: const TextStyle(
-              fontSize: 11,
+            style: TextStyle(
+              fontSize: widget.isReply ? 10 : 11,
               fontWeight: FontWeight.w700,
               color: AppColors.primary,
             ),
@@ -1574,6 +1767,19 @@ class _CommentItemCardState extends State<_CommentItemCard> {
                     showCursor: false,
                     enableInteractiveSelection: true,
                     padding: EdgeInsets.zero,
+                    customStyles: DefaultStyles(
+                      paragraph: DefaultTextBlockStyle(
+                        TextStyle(
+                          fontSize: 13.5,
+                          height: 1.45,
+                          color: AppColors.textPrimary,
+                        ),
+                        HorizontalSpacing.zero,
+                        VerticalSpacing.zero,
+                        VerticalSpacing.zero,
+                        null,
+                      ),
+                    ),
                   ),
                 ),
                 if (c.attachments.isNotEmpty) ...[
@@ -1651,6 +1857,22 @@ class _CommentItemCardState extends State<_CommentItemCard> {
                 const SizedBox(height: 8),
                 Row(
                   children: [
+                    InkWell(
+                      onTap: widget.onReply,
+                      child: const Padding(
+                        padding:
+                            EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                        child: Text(
+                          'Reply',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
                     InkWell(
                       onTap: widget.onEdit,
                       child: const Padding(
