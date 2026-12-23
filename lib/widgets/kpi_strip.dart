@@ -142,14 +142,14 @@ class _KpiMetricCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: AppColors.surface,
-      borderRadius: BorderRadius.circular(1),
+      borderRadius: BorderRadius.circular(5),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(1),
+        borderRadius: BorderRadius.circular(5),
         hoverColor: tint.withValues(alpha: 0.45),
         child: Container(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(1),
+            borderRadius: BorderRadius.circular(5),
             border: Border.all(color: AppColors.border),
           ),
           clipBehavior: Clip.antiAlias,
@@ -181,7 +181,7 @@ class _KpiMetricCard extends StatelessWidget {
                           height: 30,
                           decoration: BoxDecoration(
                             color: tint,
-                            borderRadius: BorderRadius.circular(1),
+                            borderRadius: BorderRadius.circular(5),
                           ),
                           child: Icon(icon, size: 17, color: accent),
                         ),

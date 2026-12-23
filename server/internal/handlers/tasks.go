@@ -27,12 +27,16 @@ func (h *TaskHandler) List(w http.ResponseWriter, r *http.Request) {
 		       t.site_id::text, s.site_name, t.parent_task_id::text,
 		       t.task_code, t.title, t.description, t.priority, t.task_status,
 		       t.start_date::text, t.due_date::text, t.completed_at,
-		       t.elapsed_minutes, t.version, t.created_by::text, t.created_at, t.updated_at,
+		       t.elapsed_minutes, t.version, t.created_by::text,
+		       COALESCE(NULLIF(trim(concat(ce.first_name, ' ', ce.last_name)), ''), cu.username, ''),
+		       t.created_at, t.updated_at,
 		       (SELECT count(*) FROM wms.task_comments c WHERE c.task_id = t.task_id),
 		       (SELECT count(*) FROM wms.task_attachments a WHERE a.task_id = t.task_id)
 		FROM wms.tasks t
 		JOIN wms.projects p ON p.project_id = t.project_id
 		LEFT JOIN wms.sites s ON s.site_id = t.site_id
+		LEFT JOIN wms.users cu ON cu.user_id = t.created_by
+		LEFT JOIN wms.employees ce ON ce.employee_id = cu.employee_id
 		WHERE ($1 = '' OR t.project_id::text = $1)
 		  AND ($2 = '' OR t.site_id::text = $2)
 		  AND ($3 = '' OR t.task_status = $3)
@@ -54,7 +58,7 @@ func (h *TaskHandler) List(w http.ResponseWriter, r *http.Request) {
 			&t.SiteID, &t.SiteName, &t.ParentTaskID,
 			&t.TaskCode, &t.Title, &t.Description, &t.Priority, &t.TaskStatus,
 			&t.StartDate, &t.DueDate, &t.CompletedAt,
-			&t.ElapsedMinutes, &t.Version, &t.CreatedBy, &t.CreatedAt, &t.UpdatedAt,
+			&t.ElapsedMinutes, &t.Version, &t.CreatedBy, &t.CreatedByName, &t.CreatedAt, &t.UpdatedAt,
 			&t.CommentCount, &t.AttachmentCount,
 		); err != nil {
 			WriteError(w, http.StatusInternalServerError, "failed to scan task")
@@ -130,6 +134,13 @@ func (h *TaskHandler) ToggleAssignment(w http.ResponseWriter, r *http.Request) {
 	}
 
 	_, _ = h.DB.Exec(r.Context(), `UPDATE wms.tasks SET version = version + 1 WHERE task_id = $1::uuid`, taskID)
+	if !req.Remove {
+		var code, title string
+		if err := h.DB.QueryRow(r.Context(), `SELECT task_code, title FROM wms.tasks WHERE task_id = $1::uuid`, taskID).Scan(&code, &title); err == nil {
+			NotifyEmployee(r.Context(), h.DB, req.EmployeeID, "Assigned to "+code, title, "task_assigned", "task", taskID)
+		}
+	}
+	LogAudit(r.Context(), h.DB, claims.UserID, "task.assignment", "task", taskID, nil, req)
 	WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
@@ -217,12 +228,19 @@ func (h *TaskHandler) Create(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusInternalServerError, "failed to commit task")
 		return
 	}
+	for _, eid := range req.AssigneeIDs {
+		NotifyEmployee(r.Context(), h.DB, eid, "Assigned to "+t.TaskCode, t.Title, "task_assigned", "task", t.TaskID)
+	}
+	LogAudit(r.Context(), h.DB, claims.UserID, "task.create", "task", t.TaskID, nil, map[string]any{
+		"task_code": t.TaskCode, "title": t.Title,
+	})
 	WriteJSON(w, http.StatusCreated, t)
 }
 
 func (h *TaskHandler) Patch(w http.ResponseWriter, r *http.Request) {
 	taskID := chi.URLParam(r, "taskId")
 	var req struct {
+		Title      *string `json:"title"`
 		TaskStatus *string `json:"task_status"`
 		Priority   *string `json:"priority"`
 		DueDate    *string `json:"due_date"`
@@ -236,22 +254,23 @@ func (h *TaskHandler) Patch(w http.ResponseWriter, r *http.Request) {
 	var t models.Task
 	err := h.DB.QueryRow(r.Context(), `
 		UPDATE wms.tasks
-		SET task_status = COALESCE($2, task_status),
-		    priority    = COALESCE($3, priority),
-		    due_date    = CASE WHEN $4::text IS NULL THEN due_date ELSE NULLIF($4::text, '')::date END,
+		SET title       = COALESCE(NULLIF(trim($2::text), ''), title),
+		    task_status = COALESCE($3, task_status),
+		    priority    = COALESCE($4, priority),
+		    due_date    = CASE WHEN $5::text IS NULL THEN due_date ELSE NULLIF($5::text, '')::date END,
 		    completed_at = CASE
-		        WHEN COALESCE($2, task_status) = 'completed' AND completed_at IS NULL THEN now()
-		        WHEN COALESCE($2, task_status) <> 'completed' THEN NULL
+		        WHEN COALESCE($3, task_status) = 'completed' AND completed_at IS NULL THEN now()
+		        WHEN COALESCE($3, task_status) <> 'completed' THEN NULL
 		        ELSE completed_at
 		    END,
 		    version     = version + 1
 		WHERE task_id = $1::uuid
-		  AND ($5::int IS NULL OR version = $5::int)
+		  AND ($6::int IS NULL OR version = $6::int)
 		RETURNING task_id::text, project_id::text, site_id::text, parent_task_id::text,
 		          task_code, title, description, priority, task_status,
 		          start_date::text, due_date::text, completed_at,
 		          elapsed_minutes, version, created_by::text, created_at, updated_at
-	`, taskID, req.TaskStatus, req.Priority, req.DueDate, req.Version).Scan(
+	`, taskID, req.Title, req.TaskStatus, req.Priority, req.DueDate, req.Version).Scan(
 		&t.TaskID, &t.ProjectID, &t.SiteID, &t.ParentTaskID,
 		&t.TaskCode, &t.Title, &t.Description, &t.Priority, &t.TaskStatus,
 		&t.StartDate, &t.DueDate, &t.CompletedAt,
@@ -260,6 +279,9 @@ func (h *TaskHandler) Patch(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		WriteError(w, http.StatusConflict, "task not found or version conflict")
 		return
+	}
+	if claims, ok := middleware.GetClaims(r.Context()); ok {
+		LogAudit(r.Context(), h.DB, claims.UserID, "task.update", "task", t.TaskID, nil, req)
 	}
 	WriteJSON(w, http.StatusOK, t)
 }
@@ -497,5 +519,15 @@ func (h *TaskHandler) AddComment(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusInternalServerError, "failed to commit comment")
 		return
 	}
+	if len(req.MentionEmployeeIDs) > 0 {
+		var code string
+		_ = h.DB.QueryRow(r.Context(), `SELECT task_code FROM wms.tasks WHERE task_id = $1::uuid`, taskID).Scan(&code)
+		for _, eid := range req.MentionEmployeeIDs {
+			NotifyEmployee(r.Context(), h.DB, eid, "Mentioned on "+code, req.CommentText, "mention", "task", taskID)
+		}
+	}
+	LogAudit(r.Context(), h.DB, claims.UserID, "comment.create", "task", taskID, nil, map[string]any{
+		"comment_id": c.CommentID,
+	})
 	WriteJSON(w, http.StatusCreated, c)
 }

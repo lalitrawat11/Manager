@@ -60,8 +60,53 @@ class TasksKanbanBoard extends StatefulWidget {
   State<TasksKanbanBoard> createState() => _TasksKanbanBoardState();
 }
 
+class _BoardStage {
+  const _BoardStage({
+    required this.id,
+    required this.label,
+    required this.color,
+    required this.icon,
+    this.status,
+    this.isDefault = false,
+  });
+
+  final String id;
+  final String label;
+  final Color color;
+  final IconData icon;
+  final TaskStatus? status; // null => custom stage
+  final bool isDefault;
+}
+
 class _TasksKanbanBoardState extends State<TasksKanbanBoard> {
   final ScrollController _horizontalScroll = ScrollController();
+
+  late final List<_BoardStage> _stages = [
+    const _BoardStage(
+      id: 'todo',
+      label: 'TO-DO',
+      color: AppColors.textSecondary,
+      icon: Icons.radio_button_unchecked_rounded,
+      status: TaskStatus.todo,
+      isDefault: true,
+    ),
+    const _BoardStage(
+      id: 'inProgress',
+      label: 'Progress',
+      color: AppColors.amber,
+      icon: Icons.timelapse_rounded,
+      status: TaskStatus.inProgress,
+      isDefault: true,
+    ),
+    const _BoardStage(
+      id: 'done',
+      label: 'DONE',
+      color: AppColors.emerald,
+      icon: Icons.check_circle_rounded,
+      status: TaskStatus.done,
+      isDefault: true,
+    ),
+  ];
 
   @override
   void dispose() {
@@ -69,18 +114,148 @@ class _TasksKanbanBoardState extends State<TasksKanbanBoard> {
     super.dispose();
   }
 
+  List<WorkTask> _tasksForStage(_BoardStage stage) {
+    if (stage.status != null) {
+      return widget.tasks
+          .where((t) => t.customStage == null && t.status == stage.status)
+          .toList();
+    }
+    return widget.tasks.where((t) => t.customStage == stage.id).toList();
+  }
+
+  Future<void> _showAddStageDialog() async {
+    final nameCtrl = TextEditingController();
+    final hasBlocked = _stages.any((s) => s.status == TaskStatus.blocked);
+    final hasReview = _stages.any((s) => s.status == TaskStatus.inReview);
+    final blockedCount =
+        widget.tasks.where((t) => t.status == TaskStatus.blocked).length;
+    final reviewCount =
+        widget.tasks.where((t) => t.status == TaskStatus.inReview).length;
+
+    final result = await showDialog<_BoardStage>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+        title: const Text('Add Stage'),
+        content: SizedBox(
+          width: 380,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!hasBlocked || !hasReview) ...[
+                const Text(
+                  'BUILT-IN STAGES',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.5,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (!hasBlocked)
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.of(ctx).pop(
+                          const _BoardStage(
+                            id: 'blocked',
+                            label: 'Blocked',
+                            color: AppColors.alertRed,
+                            icon: Icons.error_outline_rounded,
+                            status: TaskStatus.blocked,
+                          ),
+                        ),
+                        icon: const Icon(Icons.error_outline_rounded,
+                            size: 16, color: AppColors.alertRed),
+                        label: Text(blockedCount > 0
+                            ? 'Blocked ($blockedCount)'
+                            : 'Blocked'),
+                      ),
+                    if (!hasReview)
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.of(ctx).pop(
+                          const _BoardStage(
+                            id: 'inReview',
+                            label: 'In Review',
+                            color: AppColors.cyanBlue,
+                            icon: Icons.visibility_outlined,
+                            status: TaskStatus.inReview,
+                          ),
+                        ),
+                        icon: const Icon(Icons.visibility_outlined,
+                            size: 16, color: AppColors.cyanBlue),
+                        label: Text(reviewCount > 0
+                            ? 'In Review ($reviewCount)'
+                            : 'In Review'),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                const Divider(),
+                const SizedBox(height: 12),
+              ],
+              TextField(
+                controller: nameCtrl,
+                autofocus: hasBlocked && hasReview,
+                decoration: const InputDecoration(
+                  labelText: 'Custom Stage Name',
+                  hintText: 'e.g. QA Testing, Client Approval...',
+                ),
+                onSubmitted: (val) {
+                  final trimmed = val.trim();
+                  if (trimmed.isEmpty) return;
+                  Navigator.of(ctx).pop(
+                    _BoardStage(
+                      id: 'custom-${DateTime.now().microsecondsSinceEpoch}',
+                      label: trimmed,
+                      color: AppColors.primary,
+                      icon: Icons.view_column_outlined,
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final trimmed = nameCtrl.text.trim();
+              if (trimmed.isEmpty) return;
+              Navigator.of(ctx).pop(
+                _BoardStage(
+                  id: 'custom-${DateTime.now().microsecondsSinceEpoch}',
+                  label: trimmed,
+                  color: AppColors.primary,
+                  icon: Icons.view_column_outlined,
+                ),
+              );
+            },
+            child: const Text('Add Stage'),
+          ),
+        ],
+      ),
+    );
+
+    nameCtrl.dispose();
+    if (result != null && mounted) {
+      setState(() => _stages.add(result));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final grouped = <TaskStatus, List<WorkTask>>{
-      for (final s in TaskStatus.values) s: [],
-    };
-    for (final t in widget.tasks) {
-      grouped[t.status]!.add(t);
-    }
-
-    final visibleStatuses = TaskStatus.values.where((s) {
-      if (widget.options.showEmptyColumns) return true;
-      return grouped[s]!.isNotEmpty;
+    final visibleStages = _stages.where((stage) {
+      if (widget.options.showEmptyColumns || stage.isDefault) return true;
+      return _tasksForStage(stage).isNotEmpty;
     }).toList();
 
     return Scrollbar(
@@ -93,19 +268,61 @@ class _TasksKanbanBoardState extends State<TasksKanbanBoard> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            for (var i = 0; i < visibleStatuses.length; i++) ...[
+            for (var i = 0; i < visibleStages.length; i++) ...[
               if (i > 0) const SizedBox(width: 14),
               _KanbanColumn(
-                status: visibleStatuses[i],
-                tasks: grouped[visibleStatuses[i]]!,
+                stage: visibleStages[i],
+                tasks: _tasksForStage(visibleStages[i]),
                 options: widget.options,
                 onOpenTask: widget.onOpenTask,
-                onDropTask: (task) =>
-                    widget.onMoveTaskStatus(task, visibleStatuses[i]),
-                onQuickCreate: () =>
-                    widget.onQuickCreateInStatus(visibleStatuses[i]),
+                onDropTask: (task) {
+                  final target = visibleStages[i];
+                  if (target.status != null) {
+                    setState(() => task.customStage = null);
+                    widget.onMoveTaskStatus(task, target.status!);
+                  } else {
+                    setState(() => task.customStage = target.id);
+                    if (task.status == TaskStatus.done) {
+                      widget.onMoveTaskStatus(task, TaskStatus.inProgress);
+                    }
+                  }
+                },
+                onQuickCreate: () => widget.onQuickCreateInStatus(
+                  visibleStages[i].status ?? TaskStatus.todo,
+                ),
+                onRemoveStage: visibleStages[i].isDefault
+                    ? null
+                    : () => setState(() {
+                          for (final t in _tasksForStage(visibleStages[i])) {
+                            t.customStage = null;
+                          }
+                          _stages.removeWhere((s) => s.id == visibleStages[i].id);
+                        }),
               ),
             ],
+            const SizedBox(width: 14),
+            Tooltip(
+              message: 'Add another stage',
+              child: InkWell(
+                onTap: _showAddStageDialog,
+                borderRadius: BorderRadius.circular(5),
+                hoverColor: AppColors.primarySoft,
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(5),
+                    border: Border.all(color: AppColors.borderStrong),
+                  ),
+                  child: const Icon(
+                    Icons.add_rounded,
+                    size: 22,
+                    color: AppColors.primary,
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -115,25 +332,33 @@ class _TasksKanbanBoardState extends State<TasksKanbanBoard> {
 
 class _KanbanColumn extends StatelessWidget {
   const _KanbanColumn({
-    required this.status,
+    required this.stage,
     required this.tasks,
     required this.options,
     required this.onOpenTask,
     required this.onDropTask,
     required this.onQuickCreate,
+    this.onRemoveStage,
   });
 
-  final TaskStatus status;
+  final _BoardStage stage;
   final List<WorkTask> tasks;
   final BoardDisplayOptions options;
   final ValueChanged<WorkTask> onOpenTask;
   final ValueChanged<WorkTask> onDropTask;
   final VoidCallback onQuickCreate;
+  final VoidCallback? onRemoveStage;
 
   @override
   Widget build(BuildContext context) {
     return DragTarget<WorkTask>(
-      onWillAcceptWithDetails: (details) => details.data.status != status,
+      onWillAcceptWithDetails: (details) {
+        if (stage.status != null) {
+          return details.data.customStage != null ||
+              details.data.status != stage.status;
+        }
+        return details.data.customStage != stage.id;
+      },
       onAcceptWithDetails: (details) => onDropTask(details.data),
       builder: (context, candidateData, rejectedData) {
         final isHovered = candidateData.isNotEmpty;
@@ -142,7 +367,7 @@ class _KanbanColumn extends StatelessWidget {
           width: 304,
           decoration: BoxDecoration(
             color: isHovered ? AppColors.primarySoft : AppColors.sidebarBg,
-            borderRadius: BorderRadius.circular(1),
+            borderRadius: BorderRadius.circular(5),
             border: Border.all(
               color: isHovered ? AppColors.primary : AppColors.border,
               width: isHovered ? 1.5 : 1,
@@ -159,17 +384,21 @@ class _KanbanColumn extends StatelessWidget {
                 child: Row(
                   children: [
                     Icon(
-                      _statusIcon(status),
+                      stage.icon,
                       size: 16,
-                      color: status.fgColor,
+                      color: stage.color,
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      status.label,
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
+                    Flexible(
+                      child: Text(
+                        stage.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 7),
@@ -184,14 +413,15 @@ class _KanbanColumn extends StatelessWidget {
                       ),
                     ),
                     const Spacer(),
-                    IconButton(
-                      tooltip: 'Add task to ${status.label}',
-                      constraints: const BoxConstraints(),
-                      padding: const EdgeInsets.all(6),
-                      icon: const Icon(Icons.add_rounded,
-                          size: 18, color: AppColors.textSecondary),
-                      onPressed: onQuickCreate,
-                    ),
+                    if (onRemoveStage != null)
+                      IconButton(
+                        tooltip: 'Remove stage',
+                        constraints: const BoxConstraints(),
+                        padding: const EdgeInsets.all(6),
+                        icon: const Icon(Icons.close_rounded,
+                            size: 16, color: AppColors.textMuted),
+                        onPressed: onRemoveStage,
+                      ),
                   ],
                 ),
               ),
@@ -229,7 +459,7 @@ class _KanbanColumn extends StatelessWidget {
                           data: tasks[index],
                           feedback: Material(
                             elevation: 6,
-                            borderRadius: BorderRadius.circular(1),
+                            borderRadius: BorderRadius.circular(5),
                             child: SizedBox(
                               width: 284,
                               child: _KanbanCard(
@@ -257,6 +487,38 @@ class _KanbanColumn extends StatelessWidget {
                     ],
                   ),
                 ),
+
+              // Bottom "+ Create" button inside each column
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                child: InkWell(
+                  onTap: onQuickCreate,
+                  borderRadius: BorderRadius.circular(5),
+                  hoverColor: AppColors.primarySoft,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(Icons.add_rounded,
+                            size: 17, color: AppColors.textSecondary),
+                        SizedBox(width: 6),
+                        Text(
+                          'Create',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         );
@@ -280,16 +542,16 @@ class _KanbanCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: AppColors.surface,
-      borderRadius: BorderRadius.circular(1),
+      borderRadius: BorderRadius.circular(5),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(1),
+        borderRadius: BorderRadius.circular(5),
         hoverColor: AppColors.rowHover,
         child: Container(
           constraints: const BoxConstraints(minHeight: 142),
           padding: const EdgeInsets.fromLTRB(14, 14, 14, 15),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(1),
+            borderRadius: BorderRadius.circular(5),
             border: Border.all(color: AppColors.border),
           ),
           child: Column(
@@ -371,7 +633,7 @@ class _KanbanCard extends StatelessWidget {
                             horizontal: 5, vertical: 3),
                         decoration: BoxDecoration(
                           color: AppColors.surfaceSubtle,
-                          borderRadius: BorderRadius.circular(1),
+                          borderRadius: BorderRadius.circular(5),
                           border: Border.all(color: AppColors.border),
                         ),
                         child: Icon(
@@ -387,7 +649,7 @@ class _KanbanCard extends StatelessWidget {
                           horizontal: 6, vertical: 2.5),
                       decoration: BoxDecoration(
                         color: AppColors.primarySoft,
-                        borderRadius: BorderRadius.circular(1),
+                        borderRadius: BorderRadius.circular(5),
                       ),
                       child: Text(
                         task.projectCode,
@@ -405,7 +667,7 @@ class _KanbanCard extends StatelessWidget {
                           horizontal: 6, vertical: 2.5),
                       decoration: BoxDecoration(
                         color: AppColors.emeraldTint,
-                        borderRadius: BorderRadius.circular(1),
+                        borderRadius: BorderRadius.circular(5),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -436,7 +698,7 @@ class _KanbanCard extends StatelessWidget {
                         color: task.isOverdue
                             ? AppColors.alertRedTint
                             : AppColors.surfaceSubtle,
-                        borderRadius: BorderRadius.circular(1),
+                        borderRadius: BorderRadius.circular(5),
                       ),
                       child: Text(
                         formatShortDate(task.dueDate),

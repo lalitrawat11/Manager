@@ -24,8 +24,11 @@ class TaskDetailPanel extends StatefulWidget {
     required this.onDeleteComment,
     this.onDueDateChanged,
     this.onElapsedMinutesChanged,
+    this.onOpenAttachment,
     this.onOpenProject,
     this.onOpenSite,
+    this.subtasks = const [],
+    this.onOpenSubtask,
     this.backLabel = 'Tasks',
     this.currentUserName = 'User',
     this.currentUserInitials = 'U',
@@ -48,8 +51,11 @@ class TaskDetailPanel extends StatefulWidget {
   final ValueChanged<String> onDeleteComment;
   final ValueChanged<DateTime>? onDueDateChanged;
   final ValueChanged<int>? onElapsedMinutesChanged;
+  final ValueChanged<AttachedDocument>? onOpenAttachment;
   final VoidCallback? onOpenProject;
   final VoidCallback? onOpenSite;
+  final List<WorkTask> subtasks;
+  final ValueChanged<WorkTask>? onOpenSubtask;
   final String backLabel;
   final String currentUserName;
   final String currentUserInitials;
@@ -310,7 +316,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                             padding: const EdgeInsets.all(16),
                             decoration: BoxDecoration(
                               color: AppColors.surface,
-                              borderRadius: BorderRadius.circular(1),
+                              borderRadius: BorderRadius.circular(5),
                               border: Border.all(color: AppColors.border),
                             ),
                             child: _buildMainContent(task),
@@ -320,7 +326,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                             padding: const EdgeInsets.all(16),
                             decoration: BoxDecoration(
                               color: AppColors.surface,
-                              borderRadius: BorderRadius.circular(1),
+                              borderRadius: BorderRadius.circular(5),
                               border: Border.all(color: AppColors.border),
                             ),
                             child: _buildPropertiesSidebar(task),
@@ -368,7 +374,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: AppColors.surface,
-            borderRadius: BorderRadius.circular(1),
+            borderRadius: BorderRadius.circular(5),
             border: Border.all(color: AppColors.border),
           ),
           child: SelectionArea(
@@ -382,6 +388,74 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
             ),
           ),
         ),
+        if (widget.subtasks.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          Text(
+            'Subtasks (${widget.subtasks.length})',
+            style: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(5),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Column(
+              children: widget.subtasks.map((sub) {
+                final isLast = sub == widget.subtasks.last;
+                return Column(
+                  children: [
+                    InkWell(
+                      onTap: widget.onOpenSubtask != null
+                          ? () => widget.onOpenSubtask!(sub)
+                          : null,
+                      hoverColor: AppColors.rowHover,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 9),
+                        child: Row(
+                          children: [
+                            Text(
+                              sub.code,
+                              style: AppTypography.tabular(
+                                const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                sub.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            JiraStatusLozenge(status: sub.status),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (!isLast) const Divider(),
+                  ],
+                );
+              }).toList(),
+            ),
+          ),
+        ],
+
         const SizedBox(height: 22),
         const Divider(),
         const SizedBox(height: 18),
@@ -416,13 +490,13 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
               Expanded(
                 child: InkWell(
                   onTap: _openNewCommentComposer,
-                  borderRadius: BorderRadius.circular(1),
+                  borderRadius: BorderRadius.circular(5),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 14, vertical: 12),
                     decoration: BoxDecoration(
                       color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(1),
+                      borderRadius: BorderRadius.circular(5),
                       border: Border.all(color: AppColors.borderStrong),
                     ),
                     child: const Text(
@@ -460,6 +534,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                 comment: comment,
                 onEdit: () => _openEditCommentComposer(comment),
                 onDelete: () => widget.onDeleteComment(comment.id),
+                onOpenAttachment: widget.onOpenAttachment,
               ),
             ),
           ),
@@ -528,7 +603,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
                 color: AppColors.surfaceSubtle,
-                borderRadius: BorderRadius.circular(1),
+                borderRadius: BorderRadius.circular(5),
                 border: Border.all(color: AppColors.border),
               ),
               child: Row(
@@ -557,12 +632,12 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
           label: 'Project',
           child: InkWell(
             onTap: widget.onOpenProject,
-            borderRadius: BorderRadius.circular(1),
+            borderRadius: BorderRadius.circular(5),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
                 color: AppColors.primarySoft,
-                borderRadius: BorderRadius.circular(1),
+                borderRadius: BorderRadius.circular(5),
               ),
               child: Text(
                 '${task.projectCode} · ${task.projectName}',
@@ -585,13 +660,13 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
           child: task.siteName != null
               ? InkWell(
                   onTap: widget.onOpenSite,
-                  borderRadius: BorderRadius.circular(1),
+                  borderRadius: BorderRadius.circular(5),
                   child: Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
                       color: AppColors.emeraldTint,
-                      borderRadius: BorderRadius.circular(1),
+                      borderRadius: BorderRadius.circular(5),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -620,7 +695,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
                     color: AppColors.surfaceSubtle,
-                    borderRadius: BorderRadius.circular(1),
+                    borderRadius: BorderRadius.circular(5),
                   ),
                   child: const Text(
                     'In-house (No site)',
@@ -816,14 +891,14 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
         ),
         InkWell(
           onTap: canEdit ? () => _pickDueDate(task) : null,
-          borderRadius: BorderRadius.circular(1),
+          borderRadius: BorderRadius.circular(5),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
               color: task.isOverdue
                   ? AppColors.alertRedTint
                   : AppColors.surfaceSubtle,
-              borderRadius: BorderRadius.circular(1),
+              borderRadius: BorderRadius.circular(5),
               border: Border.all(
                 color: task.isOverdue
                     ? AppColors.alertRed.withValues(alpha: 0.3)
@@ -880,12 +955,12 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
         ),
         InkWell(
           onTap: canEdit ? () => _showLogTimeDialog(task) : null,
-          borderRadius: BorderRadius.circular(1),
+          borderRadius: BorderRadius.circular(5),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
               color: AppColors.primarySoft,
-              borderRadius: BorderRadius.circular(1),
+              borderRadius: BorderRadius.circular(5),
               border: Border.all(
                 color: AppColors.primary.withValues(alpha: 0.25),
               ),
@@ -950,7 +1025,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
           final preview = computeTargetMinutes();
           return AlertDialog(
             shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(1)),
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
             title: const Text('Update Time Logged'),
             content: SizedBox(
               width: 380,
@@ -1056,7 +1131,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                     decoration: BoxDecoration(
                       color: AppColors.surfaceSubtle,
-                      borderRadius: BorderRadius.circular(1),
+                      borderRadius: BorderRadius.circular(5),
                       border: Border.all(color: AppColors.border),
                     ),
                     child: Text(
@@ -1104,7 +1179,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(1),
+        borderRadius: BorderRadius.circular(5),
         border: Border.all(color: AppColors.primary, width: 1.4),
       ),
       clipBehavior: Clip.antiAlias,
@@ -1189,7 +1264,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                         const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
                     decoration: BoxDecoration(
                       color: AppColors.surfaceSubtle,
-                      borderRadius: BorderRadius.circular(1),
+                      borderRadius: BorderRadius.circular(5),
                       border: Border.all(color: AppColors.border),
                     ),
                     child: Row(
@@ -1393,11 +1468,13 @@ class _CommentItemCard extends StatefulWidget {
     required this.comment,
     required this.onEdit,
     required this.onDelete,
+    this.onOpenAttachment,
   });
 
   final TaskComment comment;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final ValueChanged<AttachedDocument>? onOpenAttachment;
 
   @override
   State<_CommentItemCard> createState() => _CommentItemCardState();
@@ -1450,7 +1527,7 @@ class _CommentItemCardState extends State<_CommentItemCard> {
             padding: const EdgeInsets.fromLTRB(14, 11, 14, 9),
             decoration: BoxDecoration(
               color: AppColors.surface,
-              borderRadius: BorderRadius.circular(1),
+              borderRadius: BorderRadius.circular(5),
               border: Border.all(color: AppColors.border),
             ),
             child: Column(
@@ -1505,56 +1582,67 @@ class _CommentItemCardState extends State<_CommentItemCard> {
                     spacing: 8,
                     runSpacing: 8,
                     children: c.attachments.map((att) {
-                      return Container(
-                        constraints: const BoxConstraints(maxWidth: 260),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 7),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceSubtle,
-                          borderRadius: BorderRadius.circular(1),
-                          border: Border.all(color: AppColors.border),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              att.mimeType.contains('pdf')
-                                  ? Icons.picture_as_pdf_outlined
-                                  : att.mimeType.contains('image')
-                                      ? Icons.image_outlined
-                                      : Icons.description_outlined,
-                              size: 16,
-                              color: AppColors.primary,
-                            ),
-                            const SizedBox(width: 7),
-                            Flexible(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    att.fileName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.textPrimary,
-                                    ),
-                                  ),
-                                  Text(
-                                    formatFileSize(att.sizeBytes),
-                                    style: AppTypography.tabular(
-                                      const TextStyle(
-                                        fontSize: 10.5,
-                                        color: AppColors.textMuted,
+                      return InkWell(
+                        onTap: widget.onOpenAttachment != null
+                            ? () => widget.onOpenAttachment!(att)
+                            : null,
+                        borderRadius: BorderRadius.circular(5),
+                        child: Container(
+                          constraints: const BoxConstraints(maxWidth: 260),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceSubtle,
+                            borderRadius: BorderRadius.circular(5),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                att.mimeType.contains('pdf')
+                                    ? Icons.picture_as_pdf_outlined
+                                    : att.mimeType.contains('image')
+                                        ? Icons.image_outlined
+                                        : Icons.description_outlined,
+                                size: 16,
+                                color: AppColors.primary,
+                              ),
+                              const SizedBox(width: 7),
+                              Flexible(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      att.fileName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppColors.textPrimary,
                                       ),
                                     ),
-                                  ),
-                                ],
+                                    Text(
+                                      formatFileSize(att.sizeBytes),
+                                      style: AppTypography.tabular(
+                                        const TextStyle(
+                                          fontSize: 10.5,
+                                          color: AppColors.textMuted,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
+                              if (widget.onOpenAttachment != null) ...[
+                                const SizedBox(width: 6),
+                                const Icon(Icons.open_in_new_rounded,
+                                    size: 13, color: AppColors.textMuted),
+                              ],
+                            ],
+                          ),
                         ),
                       );
                     }).toList(),

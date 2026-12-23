@@ -62,7 +62,7 @@ class _ProjectsListViewState extends State<ProjectsListView> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(1)),
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
           title: const Text('Open New Project'),
           content: SizedBox(
             width: 460,
@@ -318,7 +318,7 @@ class _ProjectsListViewState extends State<ProjectsListView> {
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
                   color: AppColors.surfaceSubtle,
-                  borderRadius: BorderRadius.circular(1),
+                  borderRadius: BorderRadius.circular(5),
                   border: Border.all(color: AppColors.border),
                 ),
                 child: const Row(
@@ -416,15 +416,15 @@ class _ProjectCard extends StatelessWidget {
 
     return Material(
       color: AppColors.surface,
-      borderRadius: BorderRadius.circular(1),
+      borderRadius: BorderRadius.circular(5),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(1),
+        borderRadius: BorderRadius.circular(5),
         hoverColor: AppColors.rowHover,
         child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(1),
+            borderRadius: BorderRadius.circular(5),
             border: Border.all(color: AppColors.border),
           ),
           child: Column(
@@ -437,7 +437,7 @@ class _ProjectCard extends StatelessWidget {
                         const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                     decoration: BoxDecoration(
                       color: AppColors.primarySoft,
-                      borderRadius: BorderRadius.circular(1),
+                      borderRadius: BorderRadius.circular(5),
                     ),
                     child: Text(
                       project.code,
@@ -456,7 +456,7 @@ class _ProjectCard extends StatelessWidget {
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(
                       color: project.status.bgColor,
-                      borderRadius: BorderRadius.circular(1),
+                      borderRadius: BorderRadius.circular(5),
                     ),
                     child: Text(
                       project.status.label.toUpperCase(),
@@ -497,7 +497,7 @@ class _ProjectCard extends StatelessWidget {
               LinearProgressIndicator(
                 value: pct,
                 minHeight: 5,
-                borderRadius: BorderRadius.circular(1),
+                borderRadius: BorderRadius.circular(5),
                 backgroundColor: AppColors.surfaceSubtle,
                 color: AppColors.primary,
               ),
@@ -648,7 +648,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
                       color: p.status.bgColor,
-                      borderRadius: BorderRadius.circular(1),
+                      borderRadius: BorderRadius.circular(5),
                     ),
                     child: Text(
                       p.status.label.toUpperCase(),
@@ -775,15 +775,15 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
                         .length;
                     return Material(
                       color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(1),
+                      borderRadius: BorderRadius.circular(5),
                       child: InkWell(
                         onTap: () => widget.onOpenSite(site),
-                        borderRadius: BorderRadius.circular(1),
+                        borderRadius: BorderRadius.circular(5),
                         hoverColor: AppColors.rowHover,
                         child: Container(
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(1),
+                            borderRadius: BorderRadius.circular(5),
                             border: Border.all(color: AppColors.border),
                           ),
                           child: Row(
@@ -793,7 +793,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
                                 height: 38,
                                 decoration: BoxDecoration(
                                   color: AppColors.primarySoft,
-                                  borderRadius: BorderRadius.circular(1),
+                                  borderRadius: BorderRadius.circular(5),
                                 ),
                                 child: const Icon(Icons.location_on_outlined,
                                     color: AppColors.primary, size: 20),
@@ -861,7 +861,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(1),
+        borderRadius: BorderRadius.circular(5),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(
@@ -913,7 +913,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
                           horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(
                         color: AppColors.primarySoft,
-                        borderRadius: BorderRadius.circular(1),
+                        borderRadius: BorderRadius.circular(5),
                       ),
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
@@ -991,7 +991,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
                             horizontal: 8, vertical: 3),
                         decoration: BoxDecoration(
                           color: AppColors.surfaceSubtle,
-                          borderRadius: BorderRadius.circular(1),
+                          borderRadius: BorderRadius.circular(5),
                         ),
                         child: Text(
                           isOwner ? 'OWNER' : m.orgRole.label.toUpperCase(),

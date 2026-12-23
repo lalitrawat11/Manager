@@ -22,6 +22,22 @@ class _WorkOpsAppState extends State<WorkOpsApp> {
   final ApiClient _apiClient = ApiClient();
   AuthSession? _session;
   bool _offlineDemo = false;
+  bool _restoring = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _restore();
+  }
+
+  Future<void> _restore() async {
+    final restored = await _apiClient.restoreSession();
+    if (!mounted) return;
+    setState(() {
+      _session = restored;
+      _restoring = false;
+    });
+  }
 
   Future<void> _signOut() async {
     await _apiClient.logout();
@@ -46,20 +62,25 @@ class _WorkOpsAppState extends State<WorkOpsApp> {
       supportedLocales: const [
         Locale('en'),
       ],
-      home: _session != null
-          ? DashboardShell(
-              apiClient: _apiClient,
-              session: _session,
-              onSignOut: _signOut,
+      home: _restoring
+          ? const Scaffold(
+              backgroundColor: AppColors.pageBg,
+              body: Center(child: CircularProgressIndicator()),
             )
-          : _offlineDemo
-              ? DashboardShell(onSignOut: _signOut)
-              : LoginScreen(
+          : _session != null
+              ? DashboardShell(
                   apiClient: _apiClient,
-                  onLoggedIn: (s) => setState(() => _session = s),
-                  onContinueOfflineDemo: () =>
-                      setState(() => _offlineDemo = true),
-                ),
+                  session: _session,
+                  onSignOut: _signOut,
+                )
+              : _offlineDemo
+                  ? DashboardShell(onSignOut: _signOut)
+                  : LoginScreen(
+                      apiClient: _apiClient,
+                      onLoggedIn: (s) => setState(() => _session = s),
+                      onContinueOfflineDemo: () =>
+                          setState(() => _offlineDemo = true),
+                    ),
     );
   }
 }

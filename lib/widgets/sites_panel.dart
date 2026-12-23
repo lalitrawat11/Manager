@@ -50,7 +50,7 @@ Future<void> showCreateSiteDialog({
     context: context,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setDialogState) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(1)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
         title: const Text('Add Project Site'),
         content: SizedBox(
           width: 480,
@@ -583,16 +583,16 @@ class _SiteCard extends StatelessWidget {
 
     return Material(
       color: AppColors.surface,
-      borderRadius: BorderRadius.circular(1),
+      borderRadius: BorderRadius.circular(5),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(1),
+        borderRadius: BorderRadius.circular(5),
         hoverColor: AppColors.rowHover,
         child: Container(
           constraints: const BoxConstraints(minHeight: 174),
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(1),
+            borderRadius: BorderRadius.circular(5),
             border: Border.all(color: AppColors.border),
           ),
           child: Column(
@@ -609,7 +609,7 @@ class _SiteCard extends StatelessWidget {
                         height: 30,
                         decoration: BoxDecoration(
                           color: AppColors.primarySoft,
-                          borderRadius: BorderRadius.circular(1),
+                          borderRadius: BorderRadius.circular(5),
                         ),
                         child: const Icon(Icons.location_on_outlined,
                             color: AppColors.primary, size: 17),
@@ -620,7 +620,7 @@ class _SiteCard extends StatelessWidget {
                             horizontal: 7, vertical: 3),
                         decoration: BoxDecoration(
                           color: AppColors.primarySoft,
-                          borderRadius: BorderRadius.circular(1),
+                          borderRadius: BorderRadius.circular(5),
                         ),
                         child: Text(
                           site.projectCode,
@@ -637,7 +637,7 @@ class _SiteCard extends StatelessWidget {
                             horizontal: 7, vertical: 3),
                         decoration: BoxDecoration(
                           color: site.status.bgColor,
-                          borderRadius: BorderRadius.circular(1),
+                          borderRadius: BorderRadius.circular(5),
                         ),
                         child: Text(
                           site.status.label.toUpperCase(),
@@ -819,7 +819,7 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(1)),
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
           title: const Text('Log Site Visit'),
           content: SizedBox(
             width: 440,
@@ -969,7 +969,7 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(1)),
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
           title: Text('New Task for ${widget.site.name}'),
           content: SizedBox(
             width: 420,
@@ -1139,7 +1139,7 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
                             padding: const EdgeInsets.all(16),
                             decoration: BoxDecoration(
                               color: AppColors.surface,
-                              borderRadius: BorderRadius.circular(1),
+                              borderRadius: BorderRadius.circular(5),
                               border: Border.all(color: AppColors.border),
                             ),
                             child: _buildSiteSidebar(site, canManage),
@@ -1164,7 +1164,7 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
         Container(
           decoration: BoxDecoration(
             color: AppColors.surface,
-            borderRadius: BorderRadius.circular(1),
+            borderRadius: BorderRadius.circular(5),
             border: Border.all(color: AppColors.border),
           ),
           clipBehavior: Clip.antiAlias,
@@ -1271,7 +1271,7 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
         Container(
           decoration: BoxDecoration(
             color: AppColors.surface,
-            borderRadius: BorderRadius.circular(1),
+            borderRadius: BorderRadius.circular(5),
             border: Border.all(color: AppColors.border),
           ),
           clipBehavior: Clip.antiAlias,
@@ -1366,7 +1366,7 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
                                           horizontal: 7, vertical: 3),
                                       decoration: BoxDecoration(
                                         color: AppColors.primarySoft,
-                                        borderRadius: BorderRadius.circular(1),
+                                        borderRadius: BorderRadius.circular(5),
                                       ),
                                       child: Text(
                                         v.name,
@@ -1431,6 +1431,22 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
         if (site.code != null) _SiteInfoRow(label: 'Site Code', value: site.code!),
         if (site.address != null)
           _SiteInfoRow(label: 'Address', value: site.address!),
+        if ([site.city, site.state, site.postalCode, site.country]
+            .any((v) => v != null && v.isNotEmpty))
+          _SiteInfoRow(
+            label: 'Region',
+            value: [site.city, site.state, site.postalCode, site.country]
+                .whereType<String>()
+                .where((v) => v.isNotEmpty)
+                .join(', '),
+          ),
+        if (site.latitude != null && site.longitude != null)
+          _SiteInfoRow(
+            label: 'Coordinates',
+            value:
+                '${site.latitude!.toStringAsFixed(5)}, ${site.longitude!.toStringAsFixed(5)}',
+            tabular: true,
+          ),
         if (site.clientName != null)
           _SiteInfoRow(label: 'Client', value: site.clientName!),
         if (site.contactInfo != null)

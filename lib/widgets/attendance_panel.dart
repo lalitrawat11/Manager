@@ -16,7 +16,7 @@ class AttendancePanel extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(1),
+        borderRadius: BorderRadius.circular(5),
         border: Border.all(color: AppColors.border),
       ),
       clipBehavior: Clip.antiAlias,
@@ -185,7 +185,7 @@ class AttendancePanel extends StatelessWidget {
                                       horizontal: 8, vertical: 4),
                                   decoration: BoxDecoration(
                                     color: log.status.bgColor,
-                                    borderRadius: BorderRadius.circular(1),
+                                    borderRadius: BorderRadius.circular(5),
                                   ),
                                   child: Text(
                                     log.status.label.toUpperCase(),

@@ -43,6 +43,7 @@ func (h *SiteHandler) List(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 
 	list := make([]models.Site, 0)
+	byID := make(map[string]int)
 	for rows.Next() {
 		var s models.Site
 		if err := rows.Scan(
@@ -55,8 +56,37 @@ func (h *SiteHandler) List(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, http.StatusInternalServerError, "failed to scan site")
 			return
 		}
+		s.Members = make([]models.Employee, 0)
+		byID[s.SiteID] = len(list)
 		list = append(list, s)
 	}
+
+	if len(list) > 0 {
+		if mRows, err := h.DB.Query(r.Context(), `
+			SELECT sm.site_id::text, e.employee_id::text, e.employee_code,
+			       e.first_name, e.last_name, e.email, e.phone,
+			       e.designation, e.department_id::text, e.employment_status, e.is_active
+			FROM wms.site_members sm
+			JOIN wms.employees e ON e.employee_id = sm.employee_id
+			ORDER BY sm.assigned_at ASC
+		`); err == nil {
+			defer mRows.Close()
+			for mRows.Next() {
+				var sid string
+				var e models.Employee
+				if err := mRows.Scan(
+					&sid, &e.EmployeeID, &e.EmployeeCode, &e.FirstName, &e.LastName,
+					&e.Email, &e.Phone, &e.Designation, &e.DepartmentID,
+					&e.EmploymentStatus, &e.IsActive,
+				); err == nil {
+					if idx, ok := byID[sid]; ok {
+						list[idx].Members = append(list[idx].Members, e)
+					}
+				}
+			}
+		}
+	}
+
 	WriteJSON(w, http.StatusOK, map[string]any{"sites": list})
 }
 
@@ -146,6 +176,9 @@ func (h *SiteHandler) Create(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusInternalServerError, "failed to commit site")
 		return
 	}
+	LogAudit(r.Context(), h.DB, claims.UserID, "site.create", "site", s.SiteID, nil, map[string]any{
+		"site_code": s.SiteCode, "site_name": s.SiteName,
+	})
 	WriteJSON(w, http.StatusCreated, s)
 }
 
@@ -164,15 +197,80 @@ func (h *SiteHandler) ListVisits(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 
 	visits := make([]models.SiteVisit, 0)
+	byID := make(map[string]int)
 	for rows.Next() {
 		var v models.SiteVisit
 		if err := rows.Scan(&v.VisitID, &v.SiteID, &v.VisitedAt, &v.Purpose, &v.Notes, &v.LoggedBy, &v.CreatedAt); err != nil {
 			WriteError(w, http.StatusInternalServerError, "failed to scan visit")
 			return
 		}
+		v.Visitors = make([]models.Employee, 0)
+		byID[v.VisitID] = len(visits)
 		visits = append(visits, v)
 	}
+
+	if len(visits) > 0 {
+		if vRows, err := h.DB.Query(r.Context(), `
+			SELECT svv.visit_id::text, e.employee_id::text, e.employee_code,
+			       e.first_name, e.last_name, e.email, e.phone,
+			       e.designation, e.department_id::text, e.employment_status, e.is_active
+			FROM wms.site_visit_visitors svv
+			JOIN wms.site_visits sv ON sv.visit_id = svv.visit_id
+			JOIN wms.employees e ON e.employee_id = svv.employee_id
+			WHERE sv.site_id = $1::uuid
+		`, siteID); err == nil {
+			defer vRows.Close()
+			for vRows.Next() {
+				var vid string
+				var e models.Employee
+				if err := vRows.Scan(
+					&vid, &e.EmployeeID, &e.EmployeeCode, &e.FirstName, &e.LastName,
+					&e.Email, &e.Phone, &e.Designation, &e.DepartmentID,
+					&e.EmploymentStatus, &e.IsActive,
+				); err == nil {
+					if idx, ok := byID[vid]; ok {
+						visits[idx].Visitors = append(visits[idx].Visitors, e)
+					}
+				}
+			}
+		}
+	}
+
 	WriteJSON(w, http.StatusOK, map[string]any{"visits": visits})
+}
+
+func (h *SiteHandler) ToggleMember(w http.ResponseWriter, r *http.Request) {
+	siteID := chi.URLParam(r, "siteId")
+	var req struct {
+		EmployeeID string  `json:"employee_id"`
+		SiteRole   *string `json:"site_role"`
+		Remove     bool    `json:"remove"`
+	}
+	if err := DecodeJSON(r, &req); err != nil || strings.TrimSpace(req.EmployeeID) == "" {
+		WriteError(w, http.StatusBadRequest, "employee_id is required")
+		return
+	}
+
+	if req.Remove {
+		_, err := h.DB.Exec(r.Context(), `
+			DELETE FROM wms.site_members WHERE site_id = $1::uuid AND employee_id = $2::uuid
+		`, siteID, req.EmployeeID)
+		if err != nil {
+			WriteError(w, http.StatusBadRequest, "failed to remove site member")
+			return
+		}
+	} else {
+		_, err := h.DB.Exec(r.Context(), `
+			INSERT INTO wms.site_members (site_id, employee_id, site_role)
+			VALUES ($1::uuid, $2::uuid, $3)
+			ON CONFLICT (site_id, employee_id) DO UPDATE SET site_role = EXCLUDED.site_role
+		`, siteID, req.EmployeeID, req.SiteRole)
+		if err != nil {
+			WriteError(w, http.StatusBadRequest, "failed to add site member")
+			return
+		}
+	}
+	WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 func (h *SiteHandler) CreateVisit(w http.ResponseWriter, r *http.Request) {
@@ -231,5 +329,8 @@ func (h *SiteHandler) CreateVisit(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusInternalServerError, "failed to commit visit")
 		return
 	}
+	LogAudit(r.Context(), h.DB, claims.UserID, "site_visit.create", "site_visit", v.VisitID, nil, map[string]any{
+		"site_id": v.SiteID, "purpose": v.Purpose,
+	})
 	WriteJSON(w, http.StatusCreated, v)
 }

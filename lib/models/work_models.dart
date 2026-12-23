@@ -205,6 +205,12 @@ class ProjectSite {
     required this.scheduledAt,
     this.code,
     this.address,
+    this.city,
+    this.state,
+    this.postalCode,
+    this.country,
+    this.latitude,
+    this.longitude,
     this.clientName,
     this.contactInfo,
     this.inCharge,
@@ -224,6 +230,12 @@ class ProjectSite {
   final DateTime scheduledAt; // mandatory date-time
   final String? code;
   final String? address;
+  final String? city;
+  final String? state;
+  final String? postalCode;
+  final String? country;
+  final double? latitude;
+  final double? longitude;
   final String? clientName;
   final String? contactInfo;
   TeamMember? inCharge;
@@ -263,14 +275,18 @@ class WorkTask {
     required this.projectName,
     this.siteId,
     this.siteName,
+    this.parentTaskId,
+    this.customStage,
     required this.title,
     required this.description,
     required this.assignee,
+    this.assignedBy,
     required this.status,
     required this.priority,
     required this.elapsedMinutes,
     required this.createdAt,
     required this.updatedAt,
+    this.startDate,
     required this.dueDate,
     required this.version,
     List<TeamMember>? collaborators,
@@ -287,14 +303,18 @@ class WorkTask {
   final String projectName;
   String? siteId; // null => In-house task
   String? siteName;
-  final String title;
+  final String? parentTaskId;
+  String? customStage;
+  String title;
   final String description;
   String assignee;
+  final String? assignedBy;
   TaskStatus status;
   TaskPriority priority;
   int elapsedMinutes;
   final DateTime createdAt;
   DateTime updatedAt;
+  final DateTime? startDate;
   DateTime dueDate;
   int version;
   final List<TeamMember> collaborators;
@@ -843,11 +863,13 @@ class MockSeedData {
             ? 'Site task for ${assignedSite.name} under ${proj.name}. Track field progress, visit findings, attachments, and review comments.'
             : 'In-house task under ${proj.name}. Track implementation, review comments, and completion time.',
         assignee: owner.name,
+        assignedBy: proj.owner.name,
         status: status,
         priority: priority,
         elapsedMinutes: 45 + ((index * 37) % 640),
         createdAt: createdAt,
         updatedAt: updatedAt,
+        startDate: createdAt,
         dueDate: dueDate,
         version: 1 + (index % 4),
         collaborators: peopleWorking,

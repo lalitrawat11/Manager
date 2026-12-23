@@ -196,13 +196,13 @@ class _GlobalSearchBarState extends State<GlobalSearchBar> {
           child: Material(
             elevation: 10,
             color: AppColors.surface,
-            borderRadius: BorderRadius.circular(1),
+            borderRadius: BorderRadius.circular(5),
             child: Container(
               width: widget.maxWidth.clamp(320.0, 520.0),
               constraints: const BoxConstraints(maxHeight: 440),
               decoration: BoxDecoration(
                 color: AppColors.surface,
-                borderRadius: BorderRadius.circular(1),
+                borderRadius: BorderRadius.circular(5),
                 border: Border.all(color: AppColors.borderStrong),
               ),
               child: totalHits == 0
@@ -312,43 +312,79 @@ class _GlobalSearchBarState extends State<GlobalSearchBar> {
   Widget build(BuildContext context) {
     return CompositedTransformTarget(
       link: _layerLink,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: widget.maxWidth),
-        child: SizedBox(
-          height: 36,
-          child: TextField(
-            controller: _ctrl,
-            focusNode: _focusNode,
-            style: const TextStyle(fontSize: 13),
-            decoration: InputDecoration(
-              hintText: 'Search tasks, projects, sites, people… (supports *)',
-              hintStyle: const TextStyle(
-                fontSize: 12.5,
-                color: AppColors.textMuted,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: widget.maxWidth),
+              child: SizedBox(
+                height: 34,
+                child: TextField(
+                  controller: _ctrl,
+                  focusNode: _focusNode,
+                  expands: true,
+                  maxLines: null,
+                  minLines: null,
+                  textAlignVertical: TextAlignVertical.center,
+                  style: const TextStyle(fontSize: 13),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText:
+                        'Search tasks, projects, sites, people… (supports *)',
+                    hintStyle: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppColors.textMuted,
+                    ),
+                    suffixIcon: _ctrl.text.isNotEmpty
+                        ? IconButton(
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            icon: const Icon(Icons.close_rounded,
+                                size: 16, color: AppColors.textMuted),
+                            onPressed: _clearAndClose,
+                          )
+                        : null,
+                    contentPadding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
+                    fillColor: AppColors.surfaceSubtle,
+                  ),
+                  onChanged: (_) {
+                    setState(() {});
+                    _showOrUpdateOverlay();
+                  },
+                  onSubmitted: (_) => _showOrUpdateOverlay(),
+                ),
               ),
-              prefixIcon: const Icon(Icons.search_rounded,
-                  size: 17, color: AppColors.textMuted),
-              prefixIconConstraints:
-                  const BoxConstraints(minWidth: 34, minHeight: 34),
-              suffixIcon: _ctrl.text.isNotEmpty
-                  ? IconButton(
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                      icon: const Icon(Icons.close_rounded,
-                          size: 16, color: AppColors.textMuted),
-                      onPressed: _clearAndClose,
-                    )
-                  : null,
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              fillColor: AppColors.surfaceSubtle,
             ),
-            onChanged: (_) {
-              setState(() {});
-              _showOrUpdateOverlay();
-            },
           ),
-        ),
+          const SizedBox(width: 6),
+          Tooltip(
+            message: 'Search',
+            child: InkWell(
+              onTap: () {
+                _focusNode.requestFocus();
+                _showOrUpdateOverlay();
+              },
+              borderRadius: BorderRadius.circular(5),
+              hoverColor: AppColors.rowHover,
+              child: Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceSubtle,
+                  borderRadius: BorderRadius.circular(5),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: const Icon(
+                  Icons.search_rounded,
+                  size: 18,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -409,7 +445,7 @@ class _ResultTile extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
               decoration: BoxDecoration(
                 color: AppColors.surfaceSubtle,
-                borderRadius: BorderRadius.circular(1),
+                borderRadius: BorderRadius.circular(5),
                 border: Border.all(color: AppColors.border),
               ),
               child: Text(

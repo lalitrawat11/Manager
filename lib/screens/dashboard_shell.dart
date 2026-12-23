@@ -2,10 +2,13 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import '../models/work_models.dart';
 import '../services/api_client.dart';
+import '../services/browser_helpers.dart';
 import '../theme/app_theme.dart';
 // TODO(attendance): Uncomment AttendancePanel & KpiStrip imports once Attendance module is confirmed.
 // import '../widgets/attendance_panel.dart';
 // import '../widgets/kpi_strip.dart';
+import '../widgets/admin_team_panel.dart';
+import '../widgets/calendar_panel.dart';
 import '../widgets/global_search_bar.dart';
 import '../widgets/home_panel.dart';
 import '../widgets/projects_panel.dart';
@@ -19,7 +22,9 @@ enum NavSection {
   projects('Projects', Icons.folder_outlined, Icons.folder_rounded),
   sites('Sites', Icons.location_on_outlined, Icons.location_on_rounded),
   tasks('Tasks', Icons.view_kanban_outlined, Icons.view_kanban_rounded),
-  reports('Reports', Icons.bar_chart_outlined, Icons.bar_chart_rounded);
+  calendar('Calendar', Icons.calendar_month_outlined, Icons.calendar_month_rounded),
+  reports('Reports', Icons.bar_chart_outlined, Icons.bar_chart_rounded),
+  team('Team', Icons.groups_outlined, Icons.groups_rounded);
   // TODO(attendance): Uncomment once Attendance module is confirmed.
   // attendance('Attendance', Icons.schedule_outlined, Icons.schedule_rounded);
 
@@ -95,6 +100,8 @@ class _DashboardShellState extends State<DashboardShell> {
   bool get _isLiveApi => widget.apiClient != null && widget.session != null;
   bool _loadingServer = false;
   Timer? _pollTimer;
+  List<Map<String, dynamic>> _notifications = [];
+  int _unreadNotifications = 0;
 
   @override
   void initState() {
@@ -161,65 +168,9 @@ class _DashboardShellState extends State<DashboardShell> {
       final rawSites = await api.fetchSites();
       final rawTasks = await api.fetchTasks();
 
-      final loadedProjects = rawProjects.map((j) {
-        return ProjectItem(
-          id: j['project_id'] as String,
-          code: j['project_code'] as String,
-          name: j['project_name'] as String,
-          description: (j['description'] as String?) ?? '',
-          status: _parseProjectStatus(j['project_status'] as String?),
-          owner: _currentUser,
-          createdAt: DateTime.tryParse((j['created_at'] as String?) ?? '') ??
-              DateTime.now(),
-          dueDate: j['end_date'] != null
-              ? DateTime.tryParse(j['end_date'] as String)
-              : null,
-          members: [_currentUser],
-        );
-      }).toList();
-
-      final loadedSites = <ProjectSite>[];
-      for (final j in rawSites) {
-        final siteId = j['site_id'] as String;
-        final rawVisits = await api.fetchSiteVisits(siteId);
-        final visits = rawVisits.map((v) {
-          return SiteVisit(
-            id: v['visit_id'] as String,
-            visitedAt: DateTime.tryParse((v['visited_at'] as String?) ?? '') ??
-                DateTime.now(),
-            purpose: (v['purpose'] as String?) ?? '',
-            notes: v['notes'] as String?,
-            visitors: [_currentUser],
-            loggedBy: _currentUser.name,
-          );
-        }).toList();
-
-        loadedSites.add(
-          ProjectSite(
-            id: siteId,
-            projectId: j['project_id'] as String,
-            projectCode: (j['project_code'] as String?) ?? '',
-            projectName: (j['project_name'] as String?) ?? '',
-            code: j['site_code'] as String?,
-            name: j['site_name'] as String,
-            scheduledAt:
-                DateTime.tryParse((j['scheduled_at'] as String?) ?? '') ??
-                    DateTime.tryParse((j['created_at'] as String?) ?? '') ??
-                    DateTime.now(),
-            address: j['address'] as String?,
-            clientName: j['client_name'] as String?,
-            contactInfo: j['contact_info'] as String?,
-            status: _parseSiteStatus(j['site_status'] as String?),
-            assignedPeople: [_currentUser],
-            visits: visits,
-          ),
-        );
-      }
-
-      final loadedTasks = rawTasks.map((j) {
-        final now = DateTime.now();
-        final rawAssignees = (j['assignees'] as List?) ?? const [];
-        final assignees = rawAssignees.map((a) {
+      List<TeamMember> parseMembers(dynamic rawList) {
+        final list = (rawList as List?) ?? const [];
+        return list.map((a) {
           final m = a as Map<String, dynamic>;
           final empId = m['employee_id'] as String?;
           final existing = empId == null
@@ -244,6 +195,74 @@ class _DashboardShellState extends State<DashboardShell> {
             orgRole: OrgRole.employee,
           );
         }).toList();
+      }
+
+      final loadedProjects = rawProjects.map((j) {
+        final members = parseMembers(j['members']);
+        return ProjectItem(
+          id: j['project_id'] as String,
+          code: j['project_code'] as String,
+          name: j['project_name'] as String,
+          description: (j['description'] as String?) ?? '',
+          status: _parseProjectStatus(j['project_status'] as String?),
+          owner: members.isNotEmpty ? members.first : _currentUser,
+          createdAt: DateTime.tryParse((j['created_at'] as String?) ?? '') ??
+              DateTime.now(),
+          dueDate: j['end_date'] != null
+              ? DateTime.tryParse(j['end_date'] as String)
+              : null,
+          members: members,
+        );
+      }).toList();
+
+      final loadedSites = <ProjectSite>[];
+      for (final j in rawSites) {
+        final siteId = j['site_id'] as String;
+        final rawVisits = await api.fetchSiteVisits(siteId);
+        final visits = rawVisits.map((v) {
+          final visitors = parseMembers(v['visitors']);
+          return SiteVisit(
+            id: v['visit_id'] as String,
+            visitedAt: DateTime.tryParse((v['visited_at'] as String?) ?? '') ??
+                DateTime.now(),
+            purpose: (v['purpose'] as String?) ?? '',
+            notes: v['notes'] as String?,
+            visitors: visitors,
+            loggedBy: _currentUser.name,
+          );
+        }).toList();
+
+        loadedSites.add(
+          ProjectSite(
+            id: siteId,
+            projectId: j['project_id'] as String,
+            projectCode: (j['project_code'] as String?) ?? '',
+            projectName: (j['project_name'] as String?) ?? '',
+            code: j['site_code'] as String?,
+            name: j['site_name'] as String,
+            scheduledAt:
+                DateTime.tryParse((j['scheduled_at'] as String?) ?? '') ??
+                    DateTime.tryParse((j['created_at'] as String?) ?? '') ??
+                    DateTime.now(),
+            address: j['address'] as String?,
+            city: j['city'] as String?,
+            state: j['state'] as String?,
+            postalCode: j['postal_code'] as String?,
+            country: j['country'] as String?,
+            latitude: (j['latitude'] as num?)?.toDouble(),
+            longitude: (j['longitude'] as num?)?.toDouble(),
+            clientName: j['client_name'] as String?,
+            contactInfo: j['contact_info'] as String?,
+            status: _parseSiteStatus(j['site_status'] as String?),
+            assignedPeople: parseMembers(j['members']),
+            visits: visits,
+          ),
+        );
+      }
+
+      final loadedTasks = rawTasks.map((j) {
+        final now = DateTime.now();
+        final assignees = parseMembers(j['assignees']);
 
         return WorkTask(
           id: j['task_id'] as String,
@@ -253,9 +272,13 @@ class _DashboardShellState extends State<DashboardShell> {
           projectName: (j['project_name'] as String?) ?? '',
           siteId: j['site_id'] as String?,
           siteName: j['site_name'] as String?,
+          parentTaskId: j['parent_task_id'] as String?,
           title: j['title'] as String,
           description: (j['description'] as String?) ?? '',
           assignee: assignees.isNotEmpty ? assignees.first.name : 'Unassigned',
+          assignedBy: ((j['created_by_name'] as String?) ?? '').isNotEmpty
+              ? j['created_by_name'] as String
+              : null,
           status: _parseTaskStatus(j['task_status'] as String?),
           priority: _parseTaskPriority(j['priority'] as String?),
           elapsedMinutes: (j['elapsed_minutes'] as int?) ?? 0,
@@ -263,6 +286,9 @@ class _DashboardShellState extends State<DashboardShell> {
               DateTime.tryParse((j['created_at'] as String?) ?? '') ?? now,
           updatedAt:
               DateTime.tryParse((j['updated_at'] as String?) ?? '') ?? now,
+          startDate: j['start_date'] != null
+              ? DateTime.tryParse(j['start_date'] as String)
+              : null,
           dueDate: j['due_date'] != null
               ? (DateTime.tryParse(j['due_date'] as String) ?? now)
               : now.add(const Duration(days: 3)),
@@ -270,6 +296,11 @@ class _DashboardShellState extends State<DashboardShell> {
           collaborators: assignees,
         );
       }).toList();
+
+      Map<String, dynamic>? notifData;
+      try {
+        notifData = await api.fetchNotifications();
+      } catch (_) {}
 
       if (!mounted) return;
       final refreshedProject = _openedProject == null
@@ -296,6 +327,11 @@ class _DashboardShellState extends State<DashboardShell> {
         if (_openedProject != null) _openedProject = refreshedProject;
         if (_openedSite != null) _openedSite = refreshedSite;
         if (_openedTask != null) _openedTask = refreshedTask;
+        if (notifData != null) {
+          _unreadNotifications = (notifData['unread_count'] as int?) ?? 0;
+          _notifications = List<Map<String, dynamic>>.from(
+              (notifData['notifications'] as List?) ?? const []);
+        }
         _lastPolledAt = DateTime.now();
       });
       if (refreshedTask != null) {
@@ -375,11 +411,26 @@ class _DashboardShellState extends State<DashboardShell> {
   TeamMember get _currentUser {
     if (_isLiveApi) {
       final s = widget.session!;
+      if (s.employeeId != null) {
+        final matched = kWorkspaceMembers
+            .where((m) => m.employeeId == s.employeeId)
+            .firstOrNull;
+        if (matched != null) {
+          return TeamMember(
+            employeeId: matched.employeeId,
+            name: matched.name,
+            initials: matched.initials,
+            role: matched.role,
+            orgRole: _currentRole,
+          );
+        }
+      }
       final parts = s.fullName.trim().split(RegExp(r'\s+'));
       final initials = parts.length >= 2
           ? '${parts.first[0]}${parts.last[0]}'.toUpperCase()
           : s.username.substring(0, s.username.length >= 2 ? 2 : 1).toUpperCase();
       return TeamMember(
+        employeeId: s.employeeId,
         name: s.fullName,
         initials: initials,
         role: _currentRole.label,
@@ -445,6 +496,155 @@ class _DashboardShellState extends State<DashboardShell> {
     );
   }
 
+  Future<void> _showQuickCreateTaskDialog() async {
+    if (_visibleProjects.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Create a project first to add tasks.')),
+      );
+      return;
+    }
+    final titleCtrl = TextEditingController();
+    var projectCode = _visibleProjects.first.code;
+    var assignee = kWorkspaceMembers.isNotEmpty
+        ? kWorkspaceMembers.first.name
+        : _currentUser.name;
+    var priority = TaskPriority.medium;
+    var status = TaskStatus.todo;
+    DateTime dueDate = DateTime.now().add(const Duration(days: 3));
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+          title: const Text('Create Task'),
+          content: SizedBox(
+            width: 440,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: titleCtrl,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Task Title *',
+                    hintText: 'What needs to be done?',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: projectCode,
+                        isExpanded: true,
+                        decoration: const InputDecoration(labelText: 'Project'),
+                        items: _visibleProjects
+                            .map((p) => DropdownMenuItem(
+                                  value: p.code,
+                                  child: Text('${p.code} · ${p.name}',
+                                      overflow: TextOverflow.ellipsis),
+                                ))
+                            .toList(),
+                        onChanged: (v) {
+                          if (v != null) setDialogState(() => projectCode = v);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: DropdownButtonFormField<TaskPriority>(
+                        initialValue: priority,
+                        isExpanded: true,
+                        decoration:
+                            const InputDecoration(labelText: 'Priority'),
+                        items: TaskPriority.values
+                            .map((p) => DropdownMenuItem(
+                                value: p, child: Text(p.label)))
+                            .toList(),
+                        onChanged: (v) {
+                          if (v != null) setDialogState(() => priority = v);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue:
+                            kWorkspaceMembers.any((m) => m.name == assignee)
+                                ? assignee
+                                : (kWorkspaceMembers.isNotEmpty
+                                    ? kWorkspaceMembers.first.name
+                                    : assignee),
+                        isExpanded: true,
+                        decoration:
+                            const InputDecoration(labelText: 'Assignee'),
+                        items: kWorkspaceMembers
+                            .map((m) => DropdownMenuItem(
+                                value: m.name,
+                                child: Text(m.name,
+                                    overflow: TextOverflow.ellipsis)))
+                            .toList(),
+                        onChanged: (v) {
+                          if (v != null) setDialogState(() => assignee = v);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          final d = await showDatePicker(
+                            context: ctx,
+                            initialDate: dueDate,
+                            firstDate: DateTime(2020),
+                            lastDate: DateTime(2035),
+                          );
+                          if (d != null) setDialogState(() => dueDate = d);
+                        },
+                        icon: const Icon(Icons.event_outlined, size: 15),
+                        label: Text(formatDateWithYear(dueDate)),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (titleCtrl.text.trim().isEmpty) return;
+                Navigator.of(ctx).pop(true);
+              },
+              child: const Text('Create'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (ok == true && titleCtrl.text.trim().isNotEmpty) {
+      _createTask(
+        title: titleCtrl.text.trim(),
+        projectCode: projectCode,
+        assignee: assignee,
+        priority: priority,
+        status: status,
+        dueDate: dueDate,
+      );
+    }
+    titleCtrl.dispose();
+  }
+
   void _createProject({
     required String code,
     required String name,
@@ -493,13 +693,28 @@ class _DashboardShellState extends State<DashboardShell> {
   }
 
   void _toggleProjectMember(ProjectItem project, TeamMember member) {
+    final removing = project.members.contains(member);
     setState(() {
-      if (project.members.contains(member)) {
+      if (removing) {
         project.members.remove(member);
       } else {
         project.members.add(member);
       }
     });
+    if (_isLiveApi && member.employeeId != null) {
+      widget.apiClient!
+          .toggleProjectMember(
+            projectId: project.id,
+            employeeId: member.employeeId!,
+            remove: removing,
+          )
+          .catchError((e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Failed to update project member: $e')));
+        }
+      });
+    }
   }
 
   void _createSite({
@@ -572,13 +787,57 @@ class _DashboardShellState extends State<DashboardShell> {
   }
 
   void _toggleSiteMember(ProjectSite site, TeamMember member) {
+    final removing = site.assignedPeople.contains(member);
     setState(() {
-      if (site.assignedPeople.contains(member)) {
+      if (removing) {
         site.assignedPeople.remove(member);
       } else {
         site.assignedPeople.add(member);
       }
     });
+    if (_isLiveApi && member.employeeId != null) {
+      widget.apiClient!
+          .toggleSiteMember(
+            siteId: site.id,
+            employeeId: member.employeeId!,
+            remove: removing,
+          )
+          .catchError((e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Failed to update site member: $e')));
+        }
+      });
+    }
+  }
+
+  Future<void> _openAttachment(AttachedDocument att) async {
+    try {
+      final bytes = att.bytes ??
+          (_isLiveApi
+              ? await widget.apiClient!.downloadAttachmentBytes(att.id)
+              : null);
+      if (bytes == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('File data unavailable in offline demo.')),
+          );
+        }
+        return;
+      }
+      final opened = openBytesInBrowser(bytes, att.fileName, att.mimeType);
+      if (!opened && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Downloaded ${att.fileName} (${formatFileSize(bytes.length)})')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not open attachment: $e')),
+        );
+      }
+    }
   }
 
   void _addSiteVisit(
@@ -615,6 +874,25 @@ class _DashboardShellState extends State<DashboardShell> {
           ScaffoldMessenger.of(context)
               .showSnackBar(SnackBar(content: Text('Save visit failed: $e')));
         }
+      });
+    }
+  }
+
+  void _updateTaskTitle(WorkTask task, String newTitle) {
+    setState(() {
+      task.title = newTitle;
+      task.updatedAt = DateTime.now();
+      task.version += 1;
+    });
+    if (_isLiveApi) {
+      widget.apiClient!.patchTask(task.id, {
+        'title': newTitle,
+      }).catchError((e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text('Rename failed: $e')));
+        }
+        return <String, dynamic>{};
       });
     }
   }
@@ -730,11 +1008,22 @@ class _DashboardShellState extends State<DashboardShell> {
     if (_isLiveApi) {
       final plainText = commentPlainText(localComment);
       final textToSend = plainText.isEmpty ? '(attachment)' : plainText;
+      final lowerText = textToSend.toLowerCase();
+      final mentionedIds = kWorkspaceMembers
+          .where((m) {
+            if (m.employeeId == null) return false;
+            final first = m.name.split(' ').first.toLowerCase();
+            return lowerText.contains('@${m.name.toLowerCase()}') ||
+                lowerText.contains('@$first');
+          })
+          .map((m) => m.employeeId!)
+          .toList();
       widget.apiClient!
           .addComment(
         taskId: task.id,
         commentText: textToSend,
         contentDelta: deltaJson,
+        mentionEmployeeIds: mentionedIds,
       )
           .then((created) async {
         final realCommentId = created['comment_id'] as String?;
@@ -894,11 +1183,13 @@ class _DashboardShellState extends State<DashboardShell> {
           ? 'Site task for ${site.name} under ${proj.name}.'
           : 'In-house task under ${proj.name}.',
       assignee: owner.name,
+      assignedBy: _currentUser.name,
       status: status,
       priority: priority,
       elapsedMinutes: 0,
       createdAt: now,
       updatedAt: now,
+      startDate: startDate,
       dueDate: effectiveDue,
       version: 1,
       collaborators: [owner],
@@ -1173,6 +1464,7 @@ class _DashboardShellState extends State<DashboardShell> {
                   _updateTaskElapsedMinutes(task, mins);
                   setPageState(() {});
                 },
+                onOpenAttachment: _openAttachment,
               ),
             ),
           ),
@@ -1232,6 +1524,56 @@ class _DashboardShellState extends State<DashboardShell> {
                             currentRole: _currentRole,
                             onSwitchRole: _switchRole,
                             onSignOut: widget.onSignOut,
+                            notifications: _notifications,
+                            unreadNotifications: _unreadNotifications,
+                            onMarkAllNotificationsRead: () async {
+                              if (_isLiveApi) {
+                                await widget.apiClient!
+                                    .markAllNotificationsRead();
+                              }
+                              if (mounted) {
+                                setState(() {
+                                  _unreadNotifications = 0;
+                                  for (final n in _notifications) {
+                                    n['is_read'] = true;
+                                  }
+                                });
+                              }
+                            },
+                            onTapNotification: (n) async {
+                              final nid = n['notification_id'] as String?;
+                              if (_isLiveApi && nid != null) {
+                                unawaited(widget.apiClient!
+                                    .markNotificationRead(nid));
+                              }
+                              final refId = n['reference_id'] as String?;
+                              if (refId != null) {
+                                final match = _tasks
+                                    .where((t) => t.id == refId)
+                                    .firstOrNull;
+                                if (match != null) {
+                                  _openTaskPage(match, isDesktop: true);
+                                }
+                              }
+                            },
+                            onGlobalCreate: (kind) {
+                              if (kind == 'site') {
+                                showCreateSiteDialog(
+                                  context: context,
+                                  projects: _visibleProjects,
+                                  onCreateSite: _createSite,
+                                );
+                              } else if (kind == 'project') {
+                                setState(() {
+                                  _section = NavSection.projects;
+                                  _openedProject = null;
+                                  _openedSite = null;
+                                  _openedTask = null;
+                                });
+                              } else if (kind == 'task') {
+                                _showQuickCreateTaskDialog();
+                              }
+                            },
                             searchBar: GlobalSearchBar(
                               projects: _visibleProjects,
                               sites: _visibleSites,
@@ -1338,7 +1680,7 @@ class _DashboardShellState extends State<DashboardShell> {
                   height: 26,
                   decoration: BoxDecoration(
                     color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(1),
+                    borderRadius: BorderRadius.circular(5),
                   ),
                   child: const Icon(Icons.layers_rounded,
                       color: Colors.white, size: 16),
@@ -1413,6 +1755,9 @@ class _DashboardShellState extends State<DashboardShell> {
         onDeleteComment: (id) => _deleteComment(t, id),
         onDueDateChanged: (d) => _updateTaskDueDate(t, d),
         onElapsedMinutesChanged: (mins) => _updateTaskElapsedMinutes(t, mins),
+        onOpenAttachment: _openAttachment,
+        subtasks: _tasks.where((sub) => sub.parentTaskId == t.id).toList(),
+        onOpenSubtask: (sub) => _openTaskPage(sub, isDesktop: true),
         currentUserName: _currentUser.name,
         currentUserInitials: _currentUser.initials,
       );
@@ -1549,8 +1894,25 @@ class _DashboardShellState extends State<DashboardShell> {
           assigneeFilter: _assigneeFilter,
           onAssigneeFilterChanged: (a) => setState(() => _assigneeFilter = a),
           onSelectTask: (t) => _openTaskPage(t, isDesktop: isDesktop),
+          onSelectProject: (p) => _openProjectPage(p, isDesktop: isDesktop),
           onUpdateTaskStatus: _updateTaskStatus,
+          onUpdateTaskPriority: _updateTaskPriority,
+          onUpdateTaskDueDate: _updateTaskDueDate,
+          onUpdateTaskElapsedMinutes: _updateTaskElapsedMinutes,
+          onToggleTaskAssignee: _toggleCollaborator,
+          onUpdateTaskTitle: _updateTaskTitle,
           onCreateTask: _createTask,
+        );
+
+      case NavSection.calendar:
+        return CalendarPanel(
+          projects: _visibleProjects,
+          sites: _visibleSites,
+          tasks: _visibleTasks,
+          isDesktop: isDesktop,
+          onOpenProject: (p) => _openProjectPage(p, isDesktop: isDesktop),
+          onOpenSite: (s) => _openSitePage(s, isDesktop: isDesktop),
+          onOpenTask: (t) => _openTaskPage(t, isDesktop: isDesktop),
         );
 
       case NavSection.reports:
@@ -1562,6 +1924,14 @@ class _DashboardShellState extends State<DashboardShell> {
           onOpenSite: (s) => _openSitePage(s, isDesktop: isDesktop),
           onOpenProject: (p) => _openProjectPage(p, isDesktop: isDesktop),
           onOpenTasksFiltered: _openTasksFiltered,
+        );
+
+      case NavSection.team:
+        return AdminTeamPanel(
+          apiClient: widget.apiClient,
+          currentRole: _currentRole,
+          isDesktop: isDesktop,
+          onEmployeesChanged: () => _loadFromServer(),
         );
     }
   }
@@ -1604,7 +1974,7 @@ class _JiraSidebar extends StatelessWidget {
                   height: 30,
                   decoration: BoxDecoration(
                     color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(1),
+                    borderRadius: BorderRadius.circular(5),
                   ),
                   child: const Icon(Icons.layers_rounded,
                       color: Colors.white, size: 18),
@@ -1671,9 +2041,9 @@ class _JiraSidebar extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
               child: Material(
                 color: isSelected ? AppColors.primarySoft : Colors.transparent,
-                borderRadius: BorderRadius.circular(1),
+                borderRadius: BorderRadius.circular(5),
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(1),
+                  borderRadius: BorderRadius.circular(5),
                   hoverColor: AppColors.primarySoft.withValues(alpha: 0.6),
                   onTap: () => onSelect(section),
                   child: Padding(
@@ -1781,7 +2151,7 @@ class _UserLoginMenu extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: AppColors.surfaceSubtle,
-          borderRadius: BorderRadius.circular(1),
+          borderRadius: BorderRadius.circular(5),
           border: Border.all(color: AppColors.border),
         ),
         child: Row(
@@ -1859,6 +2229,11 @@ class _CleanTopBar extends StatelessWidget {
     required this.onSwitchRole,
     required this.searchBar,
     this.onSignOut,
+    this.notifications = const [],
+    this.unreadNotifications = 0,
+    this.onMarkAllNotificationsRead,
+    this.onTapNotification,
+    this.onGlobalCreate,
   });
 
   final NavSection section;
@@ -1872,6 +2247,11 @@ class _CleanTopBar extends StatelessWidget {
   final ValueChanged<OrgRole> onSwitchRole;
   final Widget searchBar;
   final VoidCallback? onSignOut;
+  final List<Map<String, dynamic>> notifications;
+  final int unreadNotifications;
+  final VoidCallback? onMarkAllNotificationsRead;
+  final ValueChanged<Map<String, dynamic>>? onTapNotification;
+  final ValueChanged<String>? onGlobalCreate;
 
   @override
   Widget build(BuildContext context) {
@@ -1894,7 +2274,7 @@ class _CleanTopBar extends StatelessWidget {
               height: 26,
               decoration: BoxDecoration(
                 color: AppColors.primary,
-                borderRadius: BorderRadius.circular(1),
+                borderRadius: BorderRadius.circular(5),
               ),
               child: const Icon(Icons.layers_rounded,
                   color: Colors.white, size: 15),
@@ -1925,11 +2305,81 @@ class _CleanTopBar extends StatelessWidget {
               color: AppColors.textPrimary,
             ),
           ),
-          const SizedBox(width: 24),
+          const SizedBox(width: 16),
           Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: searchBar,
+            child: Center(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(child: searchBar),
+                  const SizedBox(width: 8),
+                  PopupMenuButton<String>(
+                    tooltip: 'Create new item',
+                    onSelected: (v) => onGlobalCreate?.call(v),
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(
+                        value: 'task',
+                        child: Row(
+                          children: [
+                            Icon(Icons.check_box_outlined,
+                                size: 16, color: AppColors.primary),
+                            SizedBox(width: 8),
+                            Text('New Task'),
+                          ],
+                        ),
+                      ),
+                      if (currentRole.canManageProjectsAndSites) ...[
+                        const PopupMenuItem(
+                          value: 'site',
+                          child: Row(
+                            children: [
+                              Icon(Icons.location_on_outlined,
+                                  size: 16, color: AppColors.emerald),
+                              SizedBox(width: 8),
+                              Text('New Site'),
+                            ],
+                          ),
+                        ),
+                        const PopupMenuItem(
+                          value: 'project',
+                          child: Row(
+                            children: [
+                              Icon(Icons.folder_outlined,
+                                  size: 16, color: AppColors.amber),
+                              SizedBox(width: 8),
+                              Text('New Project'),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                    child: Container(
+                      height: 34,
+                      padding: const EdgeInsets.symmetric(horizontal: 13),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.add_rounded,
+                              size: 17, color: Colors.white),
+                          SizedBox(width: 4),
+                          Text(
+                            'Create',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(width: 16),
@@ -1949,7 +2399,109 @@ class _CleanTopBar extends StatelessWidget {
             icon: const Icon(Icons.refresh_rounded,
                 size: 19, color: AppColors.textSecondary),
           ),
-          const SizedBox(width: 8),
+          PopupMenuButton<String>(
+            tooltip: 'Notifications',
+            onSelected: (val) {
+              if (val == '__read_all__') {
+                onMarkAllNotificationsRead?.call();
+                return;
+              }
+              final item = notifications
+                  .where((n) => n['notification_id'] == val)
+                  .firstOrNull;
+              if (item != null) onTapNotification?.call(item);
+            },
+            itemBuilder: (_) {
+              if (notifications.isEmpty) {
+                return const [
+                  PopupMenuItem<String>(
+                    enabled: false,
+                    child: Text('No notifications yet'),
+                  ),
+                ];
+              }
+              return [
+                if (unreadNotifications > 0)
+                  const PopupMenuItem<String>(
+                    value: '__read_all__',
+                    child: Text(
+                      'Mark all as read',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ),
+                ...notifications.take(8).map((n) {
+                  final unread = n['is_read'] != true;
+                  return PopupMenuItem<String>(
+                    value: n['notification_id'] as String,
+                    child: SizedBox(
+                      width: 280,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            (n['title'] as String?) ?? '',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight:
+                                  unread ? FontWeight.w700 : FontWeight.w500,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          Text(
+                            (n['message'] as String?) ?? '',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+              ];
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  const Icon(Icons.notifications_none_rounded,
+                      size: 20, color: AppColors.textSecondary),
+                  if (unreadNotifications > 0)
+                    Positioned(
+                      right: -4,
+                      top: -4,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 4, vertical: 1),
+                        decoration: const BoxDecoration(
+                          color: AppColors.alertRed,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Text(
+                          '$unreadNotifications',
+                          style: const TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
           _UserLoginMenu(
             currentUser: currentUser,
             currentRole: currentRole,
