@@ -595,7 +595,7 @@ class _HomePanelState extends State<HomePanel> {
                       children: [
                         // Dashboard Switcher (like monitoring app)
                         PopupMenuButton<HomeDashboardPreset>(
-                          tooltip: 'Switch dashboard layout',
+                          tooltip: _preset.label,
                           onSelected: (p) => setState(() => _preset = p),
                           itemBuilder: (_) => HomeDashboardPreset.values
                               .map(
@@ -625,47 +625,58 @@ class _HomePanelState extends State<HomePanel> {
                               )
                               .toList(),
                           child: Container(
-                            height: 38,
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            width: 36,
+                            height: 36,
                             decoration: BoxDecoration(
                               color: AppColors.surface,
                               borderRadius: BorderRadius.circular(5),
                               border: Border.all(color: AppColors.border),
                             ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(_preset.icon,
-                                    size: 16, color: AppColors.primary),
-                                const SizedBox(width: 7),
-                                Text(
-                                  _preset.label,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.textPrimary,
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                const Icon(Icons.keyboard_arrow_down_rounded,
-                                    size: 16, color: AppColors.textMuted),
-                              ],
-                            ),
+                            child: Icon(_preset.icon,
+                                size: 18, color: AppColors.primary),
                           ),
                         ),
                         if (_preset == HomeDashboardPreset.summary)
-                          OutlinedButton.icon(
-                            onPressed: _showCustomizeDialog,
-                            icon: const Icon(
-                                Icons.dashboard_customize_outlined,
-                                size: 16),
-                            label: const Text('Customize'),
+                          Tooltip(
+                            message: 'Customize',
+                            child: InkWell(
+                              onTap: _showCustomizeDialog,
+                              borderRadius: BorderRadius.circular(5),
+                              child: Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  color: AppColors.surface,
+                                  borderRadius: BorderRadius.circular(5),
+                                  border: Border.all(color: AppColors.border),
+                                ),
+                                child: const Icon(
+                                  Icons.dashboard_customize_outlined,
+                                  size: 18,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
                           ),
-                        FilledButton.icon(
-                          onPressed: () => _showQuickAddVisitDialog(context),
-                          icon: const Icon(Icons.add_location_alt_outlined,
-                              size: 16),
-                          label: const Text('Add Visit'),
+                        Tooltip(
+                          message: 'Add Visit',
+                          child: InkWell(
+                            onTap: () => _showQuickAddVisitDialog(context),
+                            borderRadius: BorderRadius.circular(5),
+                            child: Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: AppColors.primary,
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                              child: const Icon(
+                                Icons.add_location_alt_outlined,
+                                size: 18,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
                         ),
                       ],
                     ),
