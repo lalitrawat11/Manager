@@ -266,63 +266,126 @@ class _ProjectsListViewState extends State<ProjectsListView> {
     }).toList();
 
     final canManage = widget.currentRole.canManageProjectsAndSites;
+    final isMobile = MediaQuery.sizeOf(context).width < 980;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            SizedBox(
-              width: 260,
-              child: TextField(
-                controller: _searchCtrl,
-                onChanged: (v) => setState(() => _search = v),
-                decoration: InputDecoration(
-                  hintText: 'Search projects...',
-                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                  suffixIcon: _search.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.close, size: 16),
-                          onPressed: () {
-                            _searchCtrl.clear();
-                            setState(() => _search = '');
-                          },
-                        )
-                      : null,
+        if (isMobile)
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 36,
+                  child: TextField(
+                    controller: _searchCtrl,
+                    expands: true,
+                    maxLines: null,
+                    minLines: null,
+                    textAlignVertical: TextAlignVertical.center,
+                    style: const TextStyle(fontSize: 13),
+                    onChanged: (v) => setState(() => _search = v),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      hintText: 'Search projects...',
+                      hintStyle: const TextStyle(
+                          fontSize: 12.5, color: AppColors.textMuted),
+                      prefixIcon: const Icon(Icons.search_rounded, size: 17),
+                      prefixIconConstraints:
+                          const BoxConstraints(minWidth: 34, minHeight: 34),
+                      suffixIcon: _search.isNotEmpty
+                          ? IconButton(
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                              icon: const Icon(Icons.close, size: 15),
+                              onPressed: () {
+                                _searchCtrl.clear();
+                                setState(() => _search = '');
+                              },
+                            )
+                          : null,
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 0),
+                    ),
+                  ),
                 ),
               ),
-            ),
-            Text(
-              canManage
-                  ? '${filtered.length} projects (All org)'
-                  : '${filtered.length} assigned projects',
-              style: AppTypography.tabular(
-                const TextStyle(
-                  fontSize: 12.5,
-                  color: AppColors.textMuted,
+              if (canManage) ...[
+                const SizedBox(width: 8),
+                Tooltip(
+                  message: 'New Project',
+                  child: InkWell(
+                    onTap: _showCreateProjectDialog,
+                    borderRadius: BorderRadius.circular(5),
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: AppColors.primary,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: const Icon(Icons.add_rounded,
+                          size: 20, color: Colors.white),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          )
+        else
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(
+                width: 260,
+                child: TextField(
+                  controller: _searchCtrl,
+                  onChanged: (v) => setState(() => _search = v),
+                  decoration: InputDecoration(
+                    hintText: 'Search projects...',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                    suffixIcon: _search.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.close, size: 16),
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              setState(() => _search = '');
+                            },
+                          )
+                        : null,
+                  ),
                 ),
               ),
-            ),
-            if (canManage)
-              FilledButton.icon(
-                onPressed: _showCreateProjectDialog,
-                icon: const Icon(Icons.add, size: 17),
-                label: const Text('New Project'),
-              )
-            else
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceSubtle,
-                  borderRadius: BorderRadius.circular(5),
-                  border: Border.all(color: AppColors.border),
+              Text(
+                canManage
+                    ? '${filtered.length} projects (All org)'
+                    : '${filtered.length} assigned projects',
+                style: AppTypography.tabular(
+                  const TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.textMuted,
+                  ),
                 ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
+              ),
+              if (canManage)
+                FilledButton.icon(
+                  onPressed: _showCreateProjectDialog,
+                  icon: const Icon(Icons.add, size: 17),
+                  label: const Text('New Project'),
+                )
+              else
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(5),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.lock_outline_rounded,
                         size: 14, color: AppColors.textMuted),

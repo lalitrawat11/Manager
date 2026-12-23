@@ -442,12 +442,35 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
         ? _AdminTab.values
         : const [_AdminTab.employees, _AdminTab.departments];
 
+    Widget? actionButton;
+    if (_canManageUsers) {
+      if (_tab == _AdminTab.employees) {
+        actionButton = FilledButton.icon(
+          onPressed: _showCreateEmployeeDialog,
+          icon: const Icon(Icons.person_add_outlined, size: 16),
+          label: const Text('Add Employee'),
+        );
+      } else if (_tab == _AdminTab.users) {
+        actionButton = FilledButton.icon(
+          onPressed: _showCreateUserDialog,
+          icon: const Icon(Icons.key_outlined, size: 16),
+          label: const Text('Create Login'),
+        );
+      } else if (_tab == _AdminTab.departments) {
+        actionButton = FilledButton.icon(
+          onPressed: _showCreateDepartmentDialog,
+          icon: const Icon(Icons.add, size: 16),
+          label: const Text('Add Department'),
+        );
+      }
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
           color: AppColors.surface,
-          padding: EdgeInsets.symmetric(horizontal: widget.isDesktop ? 24 : 16),
+          padding: EdgeInsets.symmetric(horizontal: widget.isDesktop ? 24 : 12),
           child: Row(
             children: [
               Expanded(
@@ -459,8 +482,10 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
                       return InkWell(
                         onTap: () => setState(() => _tab = t),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 14),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: widget.isDesktop ? 16 : 12,
+                            vertical: 14,
+                          ),
                           decoration: BoxDecoration(
                             border: Border(
                               bottom: BorderSide(
@@ -488,32 +513,25 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
                   ),
                 ),
               ),
-              if (_canManageUsers) ...[
+              if (widget.isDesktop && actionButton != null) ...[
                 const SizedBox(width: 8),
-                if (_tab == _AdminTab.employees)
-                  FilledButton.icon(
-                    onPressed: _showCreateEmployeeDialog,
-                    icon: const Icon(Icons.person_add_outlined, size: 16),
-                    label: const Text('Add Employee'),
-                  )
-                else if (_tab == _AdminTab.users)
-                  FilledButton.icon(
-                    onPressed: _showCreateUserDialog,
-                    icon: const Icon(Icons.key_outlined, size: 16),
-                    label: const Text('Create Login'),
-                  )
-                else if (_tab == _AdminTab.departments)
-                  FilledButton.icon(
-                    onPressed: _showCreateDepartmentDialog,
-                    icon: const Icon(Icons.add, size: 16),
-                    label: const Text('Add Department'),
-                  ),
+                actionButton,
               ],
             ],
           ),
         ),
         const Divider(),
         if (_loading) const LinearProgressIndicator(minHeight: 2),
+        if (!widget.isDesktop && actionButton != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Row(
+              children: [
+                const Spacer(),
+                actionButton,
+              ],
+            ),
+          ),
         Expanded(
           child: SingleChildScrollView(
             padding: EdgeInsets.all(widget.isDesktop ? 24 : 16),

@@ -228,68 +228,181 @@ class _CalendarPanelState extends State<CalendarPanel> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Calendar Toolbar: Month navigation + Type filter pills
-              Wrap(
-                spacing: 12,
-                runSpacing: 10,
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      OutlinedButton(
+              // Calendar Toolbar: Month navigation + Type filter
+              if (widget.isDesktop)
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 10,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        OutlinedButton(
+                          onPressed: () {
+                            final now = DateTime.now();
+                            setState(() {
+                              _focusedMonth = DateTime(now.year, now.month, 1);
+                              _selectedDay =
+                                  DateTime(now.year, now.month, now.day);
+                            });
+                          },
+                          child: const Text('Today'),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton(
+                          tooltip: 'Previous month',
+                          onPressed: () => setState(() {
+                            _focusedMonth = DateTime(
+                                _focusedMonth.year, _focusedMonth.month - 1, 1);
+                          }),
+                          icon: const Icon(Icons.chevron_left_rounded),
+                        ),
+                        IconButton(
+                          tooltip: 'Next month',
+                          onPressed: () => setState(() {
+                            _focusedMonth = DateTime(
+                                _focusedMonth.year, _focusedMonth.month + 1, 1);
+                          }),
+                          icon: const Icon(Icons.chevron_right_rounded),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          _monthTitle(_focusedMonth),
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: _CalFilter.values.map((f) {
+                        final selected = _filter == f;
+                        return ChoiceChip(
+                          label: Text(f.label),
+                          selected: selected,
+                          onSelected: (_) => setState(() => _filter = f),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                )
+              else
+                Row(
+                  children: [
+                    SizedBox(
+                      height: 34,
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
                         onPressed: () {
                           final now = DateTime.now();
                           setState(() {
                             _focusedMonth = DateTime(now.year, now.month, 1);
-                            _selectedDay = DateTime(now.year, now.month, now.day);
+                            _selectedDay =
+                                DateTime(now.year, now.month, now.day);
                           });
                         },
-                        child: const Text('Today'),
+                        child: const Text('Today',
+                            style: TextStyle(fontSize: 12.5)),
                       ),
-                      const SizedBox(width: 8),
-                      IconButton(
-                        tooltip: 'Previous month',
-                        onPressed: () => setState(() {
-                          _focusedMonth = DateTime(
-                              _focusedMonth.year, _focusedMonth.month - 1, 1);
-                        }),
-                        icon: const Icon(Icons.chevron_left_rounded),
-                      ),
-                      IconButton(
-                        tooltip: 'Next month',
-                        onPressed: () => setState(() {
-                          _focusedMonth = DateTime(
-                              _focusedMonth.year, _focusedMonth.month + 1, 1);
-                        }),
-                        icon: const Icon(Icons.chevron_right_rounded),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
+                    ),
+                    const SizedBox(width: 2),
+                    IconButton(
+                      tooltip: 'Previous month',
+                      visualDensity: VisualDensity.compact,
+                      constraints:
+                          const BoxConstraints(minWidth: 32, minHeight: 34),
+                      padding: EdgeInsets.zero,
+                      onPressed: () => setState(() {
+                        _focusedMonth = DateTime(
+                            _focusedMonth.year, _focusedMonth.month - 1, 1);
+                      }),
+                      icon: const Icon(Icons.chevron_left_rounded, size: 20),
+                    ),
+                    IconButton(
+                      tooltip: 'Next month',
+                      visualDensity: VisualDensity.compact,
+                      constraints:
+                          const BoxConstraints(minWidth: 32, minHeight: 34),
+                      padding: EdgeInsets.zero,
+                      onPressed: () => setState(() {
+                        _focusedMonth = DateTime(
+                            _focusedMonth.year, _focusedMonth.month + 1, 1);
+                      }),
+                      icon: const Icon(Icons.chevron_right_rounded, size: 20),
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
                         _monthTitle(_focusedMonth),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 18,
+                          fontSize: 16,
                           fontWeight: FontWeight.w700,
                           color: AppColors.textPrimary,
                         ),
                       ),
-                    ],
-                  ),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: _CalFilter.values.map((f) {
-                      final selected = _filter == f;
-                      return ChoiceChip(
-                        label: Text(f.label),
-                        selected: selected,
-                        onSelected: (_) => setState(() => _filter = f),
-                      );
-                    }).toList(),
-                  ),
-                ],
-              ),
+                    ),
+                    const SizedBox(width: 8),
+                    PopupMenuButton<_CalFilter>(
+                      tooltip: 'Filter: ${_filter.label}',
+                      initialValue: _filter,
+                      onSelected: (f) => setState(() => _filter = f),
+                      itemBuilder: (ctx) => _CalFilter.values
+                          .map(
+                            (f) => PopupMenuItem<_CalFilter>(
+                              value: f,
+                              child: Row(
+                                children: [
+                                  SizedBox(
+                                    width: 20,
+                                    child: _filter == f
+                                        ? const Icon(Icons.check_rounded,
+                                            size: 16, color: AppColors.primary)
+                                        : null,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(f.label),
+                                ],
+                              ),
+                            ),
+                          )
+                          .toList(),
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: _filter != _CalFilter.all
+                              ? AppColors.primarySoft
+                              : AppColors.surface,
+                          borderRadius: BorderRadius.circular(5),
+                          border: Border.all(
+                            color: _filter != _CalFilter.all
+                                ? AppColors.primary
+                                : AppColors.border,
+                          ),
+                        ),
+                        child: Icon(
+                          Icons.filter_list_rounded,
+                          size: 18,
+                          color: _filter != _CalFilter.all
+                              ? AppColors.primary
+                              : AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               const SizedBox(height: 16),
 
               if (widget.isDesktop)

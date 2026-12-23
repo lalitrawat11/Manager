@@ -460,123 +460,217 @@ class _HomePanelState extends State<HomePanel> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Top bar: Filter + Dashboard Switcher + Customize
-              Wrap(
-                spacing: 10,
-                runSpacing: 8,
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: _showFilterDialog,
-                        icon: const Icon(Icons.filter_list_rounded, size: 16),
-                        label: Text(
-                          _projectFilter == 'ALL'
-                              ? 'Filter'
-                              : 'Filter: $_projectFilter',
-                        ),
-                      ),
-                      if (_projectFilter != 'ALL')
-                        InputChip(
-                          label: Text('Project: $_projectFilter'),
-                          onDeleted: () =>
-                              setState(() => _projectFilter = 'ALL'),
-                          backgroundColor: AppColors.primarySoft,
-                          labelStyle: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.primary,
+              // Top bar: compact 1-row icon-only on Mobile; full controls on Desktop
+              if (!widget.isDesktop)
+                Row(
+                  children: [
+                    Tooltip(
+                      message: 'Filter',
+                      child: InkWell(
+                        onTap: _showFilterDialog,
+                        borderRadius: BorderRadius.circular(5),
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: _projectFilter != 'ALL'
+                                ? AppColors.primarySoft
+                                : AppColors.surface,
+                            borderRadius: BorderRadius.circular(5),
+                            border: Border.all(
+                              color: _projectFilter != 'ALL'
+                                  ? AppColors.primary
+                                  : AppColors.border,
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.filter_list_rounded,
+                            size: 18,
+                            color: _projectFilter != 'ALL'
+                                ? AppColors.primary
+                                : AppColors.textPrimary,
                           ),
                         ),
+                      ),
+                    ),
+                    if (_projectFilter != 'ALL') ...[
+                      const SizedBox(width: 8),
+                      InputChip(
+                        label: Text(_projectFilter),
+                        onDeleted: () =>
+                            setState(() => _projectFilter = 'ALL'),
+                        backgroundColor: AppColors.primarySoft,
+                        labelStyle: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primary,
+                        ),
+                      ),
                     ],
-                  ),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      // Dashboard Switcher (like monitoring app)
-                      PopupMenuButton<HomeDashboardPreset>(
-                        tooltip: 'Switch dashboard layout',
-                        onSelected: (p) => setState(() => _preset = p),
-                        itemBuilder: (_) => HomeDashboardPreset.values
-                            .map(
-                              (p) => PopupMenuItem(
-                                value: p,
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      p.icon,
-                                      size: 16,
-                                      color: _preset == p
-                                          ? AppColors.primary
-                                          : AppColors.textSecondary,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      _preset == p ? '✓ ${p.label}' : p.label,
-                                      style: TextStyle(
-                                        fontWeight: _preset == p
-                                            ? FontWeight.w700
-                                            : FontWeight.w400,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            )
-                            .toList(),
+                    const Spacer(),
+                    Tooltip(
+                      message: 'Customize dashboard',
+                      child: InkWell(
+                        onTap: _showCustomizeDialog,
+                        borderRadius: BorderRadius.circular(5),
                         child: Container(
-                          height: 38,
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          width: 36,
+                          height: 36,
                           decoration: BoxDecoration(
                             color: AppColors.surface,
                             borderRadius: BorderRadius.circular(5),
                             border: Border.all(color: AppColors.border),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(_preset.icon,
-                                  size: 16, color: AppColors.primary),
-                              const SizedBox(width: 7),
-                              Text(
-                                _preset.label,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              const Icon(Icons.keyboard_arrow_down_rounded,
-                                  size: 16, color: AppColors.textMuted),
-                            ],
+                          child: const Icon(
+                            Icons.dashboard_customize_outlined,
+                            size: 18,
+                            color: AppColors.textPrimary,
                           ),
                         ),
                       ),
-                      if (_preset == HomeDashboardPreset.summary)
-                        OutlinedButton.icon(
-                          onPressed: _showCustomizeDialog,
-                          icon: const Icon(Icons.dashboard_customize_outlined,
-                              size: 16),
-                          label: const Text('Customize'),
+                    ),
+                    const SizedBox(width: 8),
+                    Tooltip(
+                      message: 'Add visit',
+                      child: InkWell(
+                        onTap: () => _showQuickAddVisitDialog(context),
+                        borderRadius: BorderRadius.circular(5),
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: AppColors.primary,
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: const Icon(
+                            Icons.add_location_alt_outlined,
+                            size: 18,
+                            color: Colors.white,
+                          ),
                         ),
-                      FilledButton.icon(
-                        onPressed: () => _showQuickAddVisitDialog(context),
-                        icon: const Icon(Icons.add_location_alt_outlined,
-                            size: 16),
-                        label: const Text('Add Visit'),
                       ),
-                    ],
-                  ),
-                ],
-              ),
+                    ),
+                  ],
+                )
+              else
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _showFilterDialog,
+                          icon:
+                              const Icon(Icons.filter_list_rounded, size: 16),
+                          label: Text(
+                            _projectFilter == 'ALL'
+                                ? 'Filter'
+                                : 'Filter: $_projectFilter',
+                          ),
+                        ),
+                        if (_projectFilter != 'ALL')
+                          InputChip(
+                            label: Text('Project: $_projectFilter'),
+                            onDeleted: () =>
+                                setState(() => _projectFilter = 'ALL'),
+                            backgroundColor: AppColors.primarySoft,
+                            labelStyle: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                      ],
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        // Dashboard Switcher (like monitoring app)
+                        PopupMenuButton<HomeDashboardPreset>(
+                          tooltip: 'Switch dashboard layout',
+                          onSelected: (p) => setState(() => _preset = p),
+                          itemBuilder: (_) => HomeDashboardPreset.values
+                              .map(
+                                (p) => PopupMenuItem(
+                                  value: p,
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        p.icon,
+                                        size: 16,
+                                        color: _preset == p
+                                            ? AppColors.primary
+                                            : AppColors.textSecondary,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        _preset == p ? '✓ ${p.label}' : p.label,
+                                        style: TextStyle(
+                                          fontWeight: _preset == p
+                                              ? FontWeight.w700
+                                              : FontWeight.w400,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          child: Container(
+                            height: 38,
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(5),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(_preset.icon,
+                                    size: 16, color: AppColors.primary),
+                                const SizedBox(width: 7),
+                                Text(
+                                  _preset.label,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                const Icon(Icons.keyboard_arrow_down_rounded,
+                                    size: 16, color: AppColors.textMuted),
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (_preset == HomeDashboardPreset.summary)
+                          OutlinedButton.icon(
+                            onPressed: _showCustomizeDialog,
+                            icon: const Icon(
+                                Icons.dashboard_customize_outlined,
+                                size: 16),
+                            label: const Text('Customize'),
+                          ),
+                        FilledButton.icon(
+                          onPressed: () => _showQuickAddVisitDialog(context),
+                          icon: const Icon(Icons.add_location_alt_outlined,
+                              size: 16),
+                          label: const Text('Add Visit'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               const SizedBox(height: 18),
 
               if (_preset == HomeDashboardPreset.summary)

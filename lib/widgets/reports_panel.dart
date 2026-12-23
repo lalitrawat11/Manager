@@ -107,14 +107,39 @@ class _ReportsPanelState extends State<ReportsPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final periodDropdown = SizedBox(
+      width: 150,
+      child: DropdownButtonFormField<_ReportPeriod>(
+        initialValue: _period,
+        isDense: true,
+        decoration: const InputDecoration(
+          contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        ),
+        items: _ReportPeriod.values
+            .map(
+              (p) => DropdownMenuItem(
+                value: p,
+                child: Text(
+                  p.label,
+                  style: const TextStyle(fontSize: 12.5),
+                ),
+              ),
+            )
+            .toList(),
+        onChanged: (v) {
+          if (v != null) setState(() => _period = v);
+        },
+      ),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Clean underline tab bar + Period selector
+        // Clean underline tab bar (+ Period selector on desktop)
         Container(
           color: AppColors.surface,
           padding: EdgeInsets.symmetric(
-            horizontal: widget.isDesktop ? 24 : 16,
+            horizontal: widget.isDesktop ? 24 : 12,
           ),
           child: Row(
             children: [
@@ -128,8 +153,10 @@ class _ReportsPanelState extends State<ReportsPanel> {
                         onTap: () => setState(() => _tab = t),
                         hoverColor: AppColors.rowHover,
                         child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 14),
+                          padding: EdgeInsets.symmetric(
+                            horizontal: widget.isDesktop ? 16 : 12,
+                            vertical: 14,
+                          ),
                           decoration: BoxDecoration(
                             border: Border(
                               bottom: BorderSide(
@@ -157,36 +184,25 @@ class _ReportsPanelState extends State<ReportsPanel> {
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 150,
-                child: DropdownButtonFormField<_ReportPeriod>(
-                  initialValue: _period,
-                  isDense: true,
-                  decoration: const InputDecoration(
-                    contentPadding:
-                        EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                  ),
-                  items: _ReportPeriod.values
-                      .map(
-                        (p) => DropdownMenuItem(
-                          value: p,
-                          child: Text(
-                            p.label,
-                            style: const TextStyle(fontSize: 12.5),
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) setState(() => _period = v);
-                  },
-                ),
-              ),
+              if (widget.isDesktop) ...[
+                const SizedBox(width: 12),
+                periodDropdown,
+              ],
             ],
           ),
         ),
         const Divider(),
+
+        if (!widget.isDesktop)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Row(
+              children: [
+                const Spacer(),
+                periodDropdown,
+              ],
+            ),
+          ),
 
         Expanded(
           child: SingleChildScrollView(

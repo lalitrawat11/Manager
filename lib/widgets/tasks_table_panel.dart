@@ -89,6 +89,8 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
   final TextEditingController _searchCtrl = TextEditingController();
   final ScrollController _pageScrollCtrl = ScrollController();
   TaskViewMode _viewMode = TaskViewMode.board;
+  TaskStatus _mobileStage = TaskStatus.todo;
+  bool _mobileFilterExpanded = false;
   BoardDisplayOptions _displayOptions = const BoardDisplayOptions();
 
   String _searchQuery = '';
@@ -559,6 +561,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
   Widget build(BuildContext context) {
     final rows = _filteredAndSorted();
     final projects = ['ALL', ...widget.projects.map((p) => p.code)];
+    final isMobile = MediaQuery.sizeOf(context).width < 980;
 
     return Scrollbar(
       controller: _pageScrollCtrl,
@@ -570,7 +573,215 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // Single clean Linear / Jira toolbar (scrolls with page; only top bar stays fixed)
-            Wrap(
+            if (isMobile) ...[
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 260),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: SizeTransition(
+                    sizeFactor: anim,
+                    axis: Axis.horizontal,
+                    axisAlignment: 0.0,
+                    child: child,
+                  ),
+                ),
+                child: _mobileFilterExpanded
+                    ? SizedBox(
+                        key: const ValueKey('tasks-filter-open'),
+                        height: 36,
+                        child: TextField(
+                          controller: _searchCtrl,
+                          autofocus: true,
+                          expands: true,
+                          maxLines: null,
+                          minLines: null,
+                          textAlignVertical: TextAlignVertical.center,
+                          style: const TextStyle(fontSize: 13),
+                          onChanged: (v) => setState(() => _searchQuery = v),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            hintText: 'Filter tickets, keys, people...',
+                            hintStyle: const TextStyle(
+                                fontSize: 12.5, color: AppColors.textMuted),
+                            prefixIcon:
+                                const Icon(Icons.filter_list_rounded, size: 17),
+                            prefixIconConstraints: const BoxConstraints(
+                                minWidth: 34, minHeight: 34),
+                            suffixIcon: IconButton(
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                              icon: const Icon(Icons.close_rounded, size: 17),
+                              onPressed: () {
+                                _searchCtrl.clear();
+                                setState(() {
+                                  _searchQuery = '';
+                                  _mobileFilterExpanded = false;
+                                });
+                              },
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 0),
+                          ),
+                        ),
+                      )
+                    : Row(
+                        key: const ValueKey('tasks-toolbar-closed'),
+                        children: [
+                          Tooltip(
+                            message: 'Filter tasks',
+                            child: InkWell(
+                              onTap: () =>
+                                  setState(() => _mobileFilterExpanded = true),
+                              borderRadius: BorderRadius.circular(5),
+                              child: Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  color: _searchQuery.isNotEmpty
+                                      ? AppColors.primarySoft
+                                      : AppColors.surface,
+                                  borderRadius: BorderRadius.circular(5),
+                                  border: Border.all(
+                                    color: _searchQuery.isNotEmpty
+                                        ? AppColors.primary
+                                        : AppColors.border,
+                                  ),
+                                ),
+                                child: Icon(
+                                  Icons.filter_list_rounded,
+                                  size: 18,
+                                  color: _searchQuery.isNotEmpty
+                                      ? AppColors.primary
+                                      : AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const Spacer(),
+                          if (widget.lockedProjectCode == null)
+                            SizedBox(
+                              width: 96,
+                              height: 36,
+                              child: DropdownButtonFormField<String>(
+                                initialValue: projects.contains(_projectFilter)
+                                    ? _projectFilter
+                                    : 'ALL',
+                                isDense: true,
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  contentPadding: EdgeInsets.symmetric(
+                                      horizontal: 10, vertical: 6),
+                                ),
+                                items: projects
+                                    .map(
+                                      (p) => DropdownMenuItem(
+                                        value: p,
+                                        child: Text(
+                                          p == 'ALL' ? 'All' : p,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style:
+                                              const TextStyle(fontSize: 12.5),
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: (v) {
+                                  if (v != null) {
+                                    setState(() => _projectFilter = v);
+                                    widget.onProjectFilterChanged
+                                        ?.call(v == 'ALL' ? null : v);
+                                  }
+                                },
+                              ),
+                            ),
+                          const SizedBox(width: 8),
+                          Tooltip(
+                            message: 'Create task',
+                            child: InkWell(
+                              onTap: () => _showNewTaskDialog(
+                                  initialStatus: _mobileStage),
+                              borderRadius: BorderRadius.circular(5),
+                              child: Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  color: AppColors.primary,
+                                  borderRadius: BorderRadius.circular(5),
+                                ),
+                                child: const Icon(
+                                  Icons.add_rounded,
+                                  size: 20,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+              if (widget.statusFilter != null ||
+                  widget.overdueOnly ||
+                  widget.openOnly ||
+                  widget.assigneeFilter != null) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    if (widget.statusFilter != null)
+                      InputChip(
+                        label: Text('Status: ${widget.statusFilter!.label}'),
+                        onDeleted: () => widget.onStatusFilterChanged(null),
+                        backgroundColor: AppColors.primarySoft,
+                        labelStyle: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    if (widget.overdueOnly)
+                      InputChip(
+                        label: const Text('Overdue only'),
+                        onDeleted: () =>
+                            widget.onOverdueOnlyChanged?.call(false),
+                        backgroundColor: AppColors.alertRedTint,
+                        labelStyle: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.alertRed,
+                        ),
+                      ),
+                    if (widget.openOnly)
+                      InputChip(
+                        label: const Text('Open tasks'),
+                        onDeleted: () => widget.onOpenOnlyChanged?.call(false),
+                        backgroundColor: AppColors.primarySoft,
+                        labelStyle: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    if (widget.assigneeFilter != null)
+                      InputChip(
+                        label: Text('Person: ${widget.assigneeFilter}'),
+                        onDeleted: () =>
+                            widget.onAssigneeFilterChanged?.call(null),
+                        backgroundColor: AppColors.primarySoft,
+                        labelStyle: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ] else
+              Wrap(
           spacing: 10,
           runSpacing: 10,
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -688,57 +899,341 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
         ),
         const SizedBox(height: 12),
 
-        // Underline Board | List tabs below filter bar
-        Container(
-          decoration: const BoxDecoration(
-            border: Border(bottom: BorderSide(color: AppColors.border)),
+        // Mobile: Stage tabs (TO-DO, Progress, DONE, + active extra stages) instead of Board/List/Timeline
+        if (isMobile) ...[
+          _buildMobileStageTabs(rows),
+          const SizedBox(height: 12),
+          _buildMobileStageList(rows),
+        ] else ...[
+          // Desktop: Underline Board | List | Timeline tabs below filter bar
+          Container(
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: AppColors.border)),
+            ),
+            child: Row(
+              children: [
+                _ViewTab(
+                  label: 'Board',
+                  selected: _viewMode == TaskViewMode.board,
+                  onTap: () => setState(() => _viewMode = TaskViewMode.board),
+                ),
+                _ViewTab(
+                  label: 'List (${rows.length})',
+                  selected: _viewMode == TaskViewMode.list,
+                  onTap: () => setState(() => _viewMode = TaskViewMode.list),
+                ),
+                _ViewTab(
+                  label: 'Timeline',
+                  selected: _viewMode == TaskViewMode.timeline,
+                  onTap: () => setState(() => _viewMode = TaskViewMode.timeline),
+                ),
+              ],
+            ),
           ),
-          child: Row(
+          const SizedBox(height: 14),
+
+          // Main View: Kanban Board (default) OR Jira List OR Gantt Timeline
+          if (_viewMode == TaskViewMode.board)
+            TasksKanbanBoard(
+              tasks: rows,
+              options: _displayOptions,
+              onOpenTask: widget.onSelectTask,
+              onMoveTaskStatus: widget.onUpdateTaskStatus,
+              onQuickCreateInStatus: (s) =>
+                  _showNewTaskDialog(initialStatus: s),
+            )
+          else if (_viewMode == TaskViewMode.list)
+            _buildListView(rows)
+          else
+            TimelinePanel(
+              projects: _projectFilter == 'ALL'
+                  ? widget.projects
+                  : widget.projects
+                      .where((p) => p.code == _projectFilter)
+                      .toList(),
+              tasks: rows,
+              onOpenTask: widget.onSelectTask,
+              onOpenProject: widget.onSelectProject,
+            ),
+        ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _stageTabLabel(TaskStatus s) {
+    return switch (s) {
+      TaskStatus.todo => 'TO-DO',
+      TaskStatus.inProgress => 'Progress',
+      TaskStatus.blocked => 'Blocked',
+      TaskStatus.inReview => 'In Review',
+      TaskStatus.done => 'DONE',
+    };
+  }
+
+  List<TaskStatus> _mobileStagesFor(List<WorkTask> rows) {
+    final stages = <TaskStatus>[
+      TaskStatus.todo,
+      TaskStatus.inProgress,
+      if (rows.any((t) => t.status == TaskStatus.blocked) ||
+          _mobileStage == TaskStatus.blocked)
+        TaskStatus.blocked,
+      if (rows.any((t) => t.status == TaskStatus.inReview) ||
+          _mobileStage == TaskStatus.inReview)
+        TaskStatus.inReview,
+      TaskStatus.done,
+    ];
+    return stages;
+  }
+
+  Widget _buildMobileStageTabs(List<WorkTask> rows) {
+    final stages = _mobileStagesFor(rows);
+    return Container(
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: AppColors.border)),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: stages.map((stage) {
+            final count = rows.where((t) => t.status == stage).length;
+            return _ViewTab(
+              label: '${_stageTabLabel(stage)} ($count)',
+              selected: _mobileStage == stage,
+              onTap: () => setState(() => _mobileStage = stage),
+            );
+          }).toList(),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMobileStageList(List<WorkTask> rows) {
+    final stageTasks = rows.where((t) => t.status == _mobileStage).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (stageTasks.isEmpty)
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(5),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Text(
+              'No tasks in ${_stageTabLabel(_mobileStage)}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.textMuted,
+              ),
+            ),
+          )
+        else
+          ...stageTasks.map(_buildMobileTaskCard),
+        const SizedBox(height: 4),
+        InkWell(
+          onTap: () => _showNewTaskDialog(initialStatus: _mobileStage),
+          borderRadius: BorderRadius.circular(5),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(5),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: const Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.add_rounded, size: 17, color: AppColors.textSecondary),
+                SizedBox(width: 6),
+                Text(
+                  'Create',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMobileTaskCard(WorkTask task) {
+    final statusIcon = switch (task.status) {
+      TaskStatus.todo => Icons.radio_button_unchecked_rounded,
+      TaskStatus.inProgress => Icons.timelapse_rounded,
+      TaskStatus.blocked => Icons.block_rounded,
+      TaskStatus.inReview => Icons.visibility_outlined,
+      TaskStatus.done => Icons.check_circle_rounded,
+    };
+    final statusColor = switch (task.status) {
+      TaskStatus.todo => AppColors.textSecondary,
+      TaskStatus.inProgress => AppColors.amber,
+      TaskStatus.blocked => AppColors.alertRed,
+      TaskStatus.inReview => AppColors.primary,
+      TaskStatus.done => AppColors.emerald,
+    };
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: InkWell(
+        onTap: () => widget.onSelectTask(task),
+        borderRadius: BorderRadius.circular(5),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(5),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _ViewTab(
-                label: 'Board',
-                selected: _viewMode == TaskViewMode.board,
-                onTap: () => setState(() => _viewMode = TaskViewMode.board),
+              Row(
+                children: [
+                  Text(
+                    task.code,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                  const Spacer(),
+                  if (_displayOptions.showAssignees &&
+                      task.collaborators.isNotEmpty)
+                    AvatarStack(
+                      members: task.collaborators,
+                      maxVisible: 5,
+                      radius: 13,
+                      overlap: 8,
+                    ),
+                ],
               ),
-              _ViewTab(
-                label: 'List (${rows.length})',
-                selected: _viewMode == TaskViewMode.list,
-                onTap: () => setState(() => _viewMode = TaskViewMode.list),
+              const SizedBox(height: 8),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Icon(statusIcon, size: 15, color: statusColor),
+                  ),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      task.title,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                        height: 1.3,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              _ViewTab(
-                label: 'Timeline',
-                selected: _viewMode == TaskViewMode.timeline,
-                onTap: () => setState(() => _viewMode = TaskViewMode.timeline),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (_displayOptions.showPriority)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: task.priority.color.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: Text(
+                        task.priority.label,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: task.priority.color,
+                        ),
+                      ),
+                    ),
+                  if (_displayOptions.showProject)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.primarySoft,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: Text(
+                        task.projectCode,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                  if (task.siteName != null && task.siteName!.isNotEmpty)
+                    Container(
+                      constraints: const BoxConstraints(maxWidth: 170),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.emeraldTint,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.location_on_outlined,
+                              size: 11, color: AppColors.emerald),
+                          const SizedBox(width: 3),
+                          Flexible(
+                            child: Text(
+                              task.siteName!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.emerald,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (_displayOptions.showDueDate)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: task.isOverdue
+                            ? AppColors.alertRedTint
+                            : AppColors.surfaceSubtle,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: Text(
+                        formatShortDate(task.dueDate),
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: task.isOverdue
+                              ? AppColors.alertRed
+                              : AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 14),
-
-        // Main View: Kanban Board (default) OR Jira List OR Gantt Timeline
-        if (_viewMode == TaskViewMode.board)
-          TasksKanbanBoard(
-            tasks: rows,
-            options: _displayOptions,
-            onOpenTask: widget.onSelectTask,
-            onMoveTaskStatus: widget.onUpdateTaskStatus,
-            onQuickCreateInStatus: (s) =>
-                _showNewTaskDialog(initialStatus: s),
-          )
-        else if (_viewMode == TaskViewMode.list)
-          _buildListView(rows)
-        else
-          TimelinePanel(
-            projects: _projectFilter == 'ALL'
-                ? widget.projects
-                : widget.projects
-                    .where((p) => p.code == _projectFilter)
-                    .toList(),
-            tasks: rows,
-            onOpenTask: widget.onSelectTask,
-            onOpenProject: widget.onSelectProject,
-          ),
-          ],
         ),
       ),
     );

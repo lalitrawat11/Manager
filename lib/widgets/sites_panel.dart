@@ -419,6 +419,7 @@ class _SitesListViewState extends State<SitesListView> {
   final TextEditingController _searchCtrl = TextEditingController();
   String _search = '';
   String _projectFilter = 'ALL';
+  bool _mobileSearchExpanded = false;
 
   @override
   void dispose() {
@@ -441,6 +442,7 @@ class _SitesListViewState extends State<SitesListView> {
     }).toList();
 
     final canManage = widget.currentRole.canManageProjectsAndSites;
+    final isMobile = MediaQuery.sizeOf(context).width < 980;
     final projectCodes = [
       'ALL',
       ...widget.projects.map((p) => p.code),
@@ -449,72 +451,262 @@ class _SitesListViewState extends State<SitesListView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            SizedBox(
-              width: 240,
-              child: TextField(
-                controller: _searchCtrl,
-                onChanged: (v) => setState(() => _search = v),
-                decoration: InputDecoration(
-                  hintText: 'Search site, address, client...',
-                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                  suffixIcon: _search.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.close, size: 16),
+        if (isMobile) ...[
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 260),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, anim) => FadeTransition(
+              opacity: anim,
+              child: SizeTransition(
+                sizeFactor: anim,
+                axis: Axis.horizontal,
+                axisAlignment: 0.0,
+                child: child,
+              ),
+            ),
+            child: _mobileSearchExpanded
+                ? SizedBox(
+                    key: const ValueKey('sites-search-open'),
+                    height: 36,
+                    child: TextField(
+                      controller: _searchCtrl,
+                      autofocus: true,
+                      expands: true,
+                      maxLines: null,
+                      minLines: null,
+                      textAlignVertical: TextAlignVertical.center,
+                      style: const TextStyle(fontSize: 13),
+                      onChanged: (v) => setState(() => _search = v),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        hintText: 'Search site, address, client...',
+                        hintStyle: const TextStyle(
+                            fontSize: 12.5, color: AppColors.textMuted),
+                        prefixIcon: const Icon(Icons.search_rounded, size: 17),
+                        prefixIconConstraints:
+                            const BoxConstraints(minWidth: 34, minHeight: 34),
+                        suffixIcon: IconButton(
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          icon: const Icon(Icons.close_rounded, size: 17),
                           onPressed: () {
                             _searchCtrl.clear();
-                            setState(() => _search = '');
+                            setState(() {
+                              _search = '';
+                              _mobileSearchExpanded = false;
+                            });
                           },
-                        )
-                      : null,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 0),
+                      ),
+                    ),
+                  )
+                : Row(
+                    key: const ValueKey('sites-toolbar-closed'),
+                    children: [
+                      Tooltip(
+                        message: 'Search sites',
+                        child: InkWell(
+                          onTap: () =>
+                              setState(() => _mobileSearchExpanded = true),
+                          borderRadius: BorderRadius.circular(5),
+                          child: Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(5),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: const Icon(Icons.search_rounded,
+                                size: 18, color: AppColors.textPrimary),
+                          ),
+                        ),
+                      ),
+                      const Spacer(),
+                      SizedBox(
+                        width: 96,
+                        height: 36,
+                        child: DropdownButtonFormField<String>(
+                          initialValue: projectCodes.contains(_projectFilter)
+                              ? _projectFilter
+                              : 'ALL',
+                          isDense: true,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            contentPadding: EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 6),
+                          ),
+                          items: projectCodes
+                              .map((c) => DropdownMenuItem(
+                                    value: c,
+                                    child: Text(
+                                      c == 'ALL' ? 'All' : c,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 12.5),
+                                    ),
+                                  ))
+                              .toList(),
+                          onChanged: (v) {
+                            if (v != null) setState(() => _projectFilter = v);
+                          },
+                        ),
+                      ),
+                      if (canManage) ...[
+                        const SizedBox(width: 8),
+                        Tooltip(
+                          message: 'New Site',
+                          child: InkWell(
+                            onTap: () => showCreateSiteDialog(
+                              context: context,
+                              projects: widget.projects,
+                              onCreateSite: widget.onCreateSite,
+                            ),
+                            borderRadius: BorderRadius.circular(5),
+                            child: Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: AppColors.primary,
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                              child: const Icon(
+                                Icons.add_location_alt_outlined,
+                                size: 18,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Builder(
+              builder: (_) {
+                final selectedProject = _projectFilter == 'ALL'
+                    ? null
+                    : widget.projects
+                        .where((p) => p.code == _projectFilter)
+                        .firstOrNull;
+                final tagLabel = selectedProject != null
+                    ? 'Site: ${selectedProject.code} · ${selectedProject.name}'
+                    : 'Site: All';
+                return Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(5),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          tagLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                      if (_projectFilter != 'ALL') ...[
+                        const SizedBox(width: 4),
+                        InkWell(
+                          onTap: () => setState(() => _projectFilter = 'ALL'),
+                          borderRadius: BorderRadius.circular(5),
+                          child: const Icon(
+                            Icons.close_rounded,
+                            size: 13,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ]
+        else
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(
+                width: 240,
+                child: TextField(
+                  controller: _searchCtrl,
+                  onChanged: (v) => setState(() => _search = v),
+                  decoration: InputDecoration(
+                    hintText: 'Search site, address, client...',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                    suffixIcon: _search.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.close, size: 16),
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              setState(() => _search = '');
+                            },
+                          )
+                        : null,
+                  ),
                 ),
               ),
-            ),
-            SizedBox(
-              width: 148,
-              child: DropdownButtonFormField<String>(
-                initialValue: projectCodes.contains(_projectFilter)
-                    ? _projectFilter
-                    : 'ALL',
-                isDense: true,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  contentPadding:
-                      EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+              SizedBox(
+                width: 148,
+                child: DropdownButtonFormField<String>(
+                  initialValue: projectCodes.contains(_projectFilter)
+                      ? _projectFilter
+                      : 'ALL',
+                  isDense: true,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    contentPadding:
+                        EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                  ),
+                  items: projectCodes
+                      .map((c) => DropdownMenuItem(
+                            value: c,
+                            child: Text(c == 'ALL' ? 'All Projects' : c),
+                          ))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setState(() => _projectFilter = v);
+                  },
                 ),
-                items: projectCodes
-                    .map((c) => DropdownMenuItem(
-                          value: c,
-                          child: Text(c == 'ALL' ? 'All Projects' : c),
-                        ))
-                    .toList(),
-                onChanged: (v) {
-                  if (v != null) setState(() => _projectFilter = v);
-                },
               ),
-            ),
-            Text(
-              '${filtered.length} sites',
-              style: AppTypography.tabular(
-                const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
-              ),
-            ),
-            if (canManage)
-              FilledButton.icon(
-                onPressed: () => showCreateSiteDialog(
-                  context: context,
-                  projects: widget.projects,
-                  onCreateSite: widget.onCreateSite,
+              Text(
+                '${filtered.length} sites',
+                style: AppTypography.tabular(
+                  const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
                 ),
-                icon: const Icon(Icons.add_location_alt_outlined, size: 17),
-                label: const Text('New Site'),
               ),
-          ],
-        ),
+              if (canManage)
+                FilledButton.icon(
+                  onPressed: () => showCreateSiteDialog(
+                    context: context,
+                    projects: widget.projects,
+                    onCreateSite: widget.onCreateSite,
+                  ),
+                  icon: const Icon(Icons.add_location_alt_outlined, size: 17),
+                  label: const Text('New Site'),
+                ),
+            ],
+          ),
         const SizedBox(height: 16),
         Expanded(
           child: filtered.isEmpty

@@ -496,6 +496,51 @@ class _DashboardShellState extends State<DashboardShell> {
     );
   }
 
+  Future<void> _showMobileSearchDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+        title: const Text('Search Workspace'),
+        content: SizedBox(
+          width: 340,
+          child: GlobalSearchBar(
+            maxWidth: 320,
+            projects: _visibleProjects,
+            sites: _visibleSites,
+            tasks: _visibleTasks,
+            onOpenProject: (p) {
+              Navigator.of(ctx).pop();
+              _openProjectPage(p, isDesktop: false);
+            },
+            onOpenSite: (s) {
+              Navigator.of(ctx).pop();
+              _openSitePage(s, isDesktop: false);
+            },
+            onOpenTask: (t) {
+              Navigator.of(ctx).pop();
+              _openTaskPage(t, isDesktop: false);
+            },
+            onSelectPerson: (m) {
+              Navigator.of(ctx).pop();
+              _openTasksFiltered(
+                assignee: m.name,
+                openOnly: false,
+                overdueOnly: false,
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _showQuickCreateTaskDialog() async {
     if (_visibleProjects.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -1640,39 +1685,27 @@ class _DashboardShellState extends State<DashboardShell> {
           );
         }
 
-        // Clean Mobile Layout
+        // Clean Mobile Layout (NO left navbar / drawer — bottom tab bar instead)
         return Scaffold(
           backgroundColor: AppColors.pageBg,
-          drawer: Drawer(
-            shape: const RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-            child: SafeArea(
-              child: _JiraSidebar(
-                selected: _section,
-                isPinned: false,
-                showPinButton: false,
-                onTogglePin: () {},
-                onSelect: (s) {
-                  Navigator.of(context).pop();
-                  setState(() {
-                    _section = s;
-                    _openedProject = null;
-                    _openedSite = null;
-                    _openedTask = null;
-                  });
-                },
-              ),
-            ),
-          ),
           appBar: AppBar(
+            automaticallyImplyLeading: false,
             backgroundColor: AppColors.surface,
             foregroundColor: AppColors.textPrimary,
             elevation: 0,
             scrolledUnderElevation: 0,
-            bottom: const PreferredSize(
-              preferredSize: Size.fromHeight(1),
-              child: Divider(height: 1),
+            bottom: PreferredSize(
+              preferredSize: Size.fromHeight(_loadingServer ? 3 : 1),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Divider(height: 1),
+                  if (_loadingServer)
+                    const LinearProgressIndicator(minHeight: 2),
+                ],
+              ),
             ),
-            titleSpacing: 0,
+            titleSpacing: 14,
             title: Row(
               children: [
                 Container(
@@ -1702,6 +1735,37 @@ class _DashboardShellState extends State<DashboardShell> {
             ),
             actions: [
               IconButton(
+                tooltip: 'Search',
+                onPressed: _showMobileSearchDialog,
+                icon: const Icon(Icons.search_rounded, size: 20),
+              ),
+              PopupMenuButton<String>(
+                tooltip: 'Create',
+                icon: const Icon(Icons.add_circle_outline_rounded,
+                    size: 21, color: AppColors.primary),
+                onSelected: (kind) {
+                  if (kind == 'site') {
+                    showCreateSiteDialog(
+                      context: context,
+                      projects: _visibleProjects,
+                      onCreateSite: _createSite,
+                    );
+                  } else if (kind == 'project') {
+                    setState(() => _section = NavSection.projects);
+                  } else if (kind == 'task') {
+                    _showQuickCreateTaskDialog();
+                  }
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'task', child: Text('New Task')),
+                  if (_currentRole.canManageProjectsAndSites) ...[
+                    const PopupMenuItem(value: 'site', child: Text('New Site')),
+                    const PopupMenuItem(
+                        value: 'project', child: Text('New Project')),
+                  ],
+                ],
+              ),
+              IconButton(
                 tooltip: 'Refresh',
                 onPressed: _refreshPoll,
                 icon: const Icon(Icons.refresh_rounded, size: 20),
@@ -1721,6 +1785,15 @@ class _DashboardShellState extends State<DashboardShell> {
             ],
           ),
           body: mainPage,
+          bottomNavigationBar: _MobileBottomTabBar(
+            selected: _section,
+            onSelect: (s) => setState(() {
+              _section = s;
+              _openedProject = null;
+              _openedSite = null;
+              _openedTask = null;
+            }),
+          ),
         );
       },
     );
@@ -1934,6 +2007,79 @@ class _DashboardShellState extends State<DashboardShell> {
           onEmployeesChanged: () => _loadFromServer(),
         );
     }
+  }
+}
+
+/// Mobile-only bottom tab bar (replaces the left sidebar on phones/narrow viewports).
+class _MobileBottomTabBar extends StatelessWidget {
+  const _MobileBottomTabBar({
+    required this.selected,
+    required this.onSelect,
+  });
+
+  final NavSection selected;
+  final ValueChanged<NavSection> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        border: Border(top: BorderSide(color: AppColors.border)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: NavSection.values.map((section) {
+              final isSelected = section == selected;
+              return InkWell(
+                onTap: () => onSelect(section),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        color: isSelected
+                            ? AppColors.primary
+                            : Colors.transparent,
+                        width: 2.5,
+                      ),
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isSelected ? section.selectedIcon : section.icon,
+                        size: 19,
+                        color: isSelected
+                            ? AppColors.primary
+                            : AppColors.textSecondary,
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        section.label,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight:
+                              isSelected ? FontWeight.w700 : FontWeight.w500,
+                          color: isSelected
+                              ? AppColors.primary
+                              : AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+      ),
+    );
   }
 }
 
