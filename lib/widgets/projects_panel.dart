@@ -51,11 +51,13 @@ class _ProjectsListViewState extends State<ProjectsListView> {
     final codeCtrl = TextEditingController();
     final nameCtrl = TextEditingController();
     final descCtrl = TextEditingController();
+    final memberSearchCtrl = TextEditingController();
     var status = ProjectStatus.active;
     DateTime? startDate;
     DateTime? endDate;
     String? validationError;
-    final selectedMembers = <TeamMember>{kWorkspaceMembers.first};
+    final selectedMembers = <TeamMember>{};
+    var membersExpanded = false;
 
     final ok = await showDialog<bool>(
       context: context,
@@ -186,25 +188,23 @@ class _ProjectsListViewState extends State<ProjectsListView> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: kWorkspaceMembers.map((m) {
-                      final isSelected = selectedMembers.contains(m);
-                      return FilterChip(
-                        label: Text(m.name),
-                        selected: isSelected,
-                        onSelected: (v) {
-                          setDialogState(() {
-                            if (v) {
-                              selectedMembers.add(m);
-                            } else {
-                              selectedMembers.remove(m);
-                            }
-                          });
-                        },
-                      );
-                    }).toList(),
+                  _TeamMemberMultiSelectDropdown(
+                    members: kWorkspaceMembers,
+                    selected: selectedMembers,
+                    searchController: memberSearchCtrl,
+                    isExpanded: membersExpanded,
+                    onToggleExpand: () => setDialogState(
+                        () => membersExpanded = !membersExpanded),
+                    onSearchChanged: () => setDialogState(() {}),
+                    onToggleMember: (member) {
+                      setDialogState(() {
+                        if (selectedMembers.contains(member)) {
+                          selectedMembers.remove(member);
+                        } else {
+                          selectedMembers.add(member);
+                        }
+                      });
+                    },
                   ),
                 ],
               ),
@@ -253,6 +253,7 @@ class _ProjectsListViewState extends State<ProjectsListView> {
     codeCtrl.dispose();
     nameCtrl.dispose();
     descCtrl.dispose();
+    memberSearchCtrl.dispose();
   }
 
   @override
@@ -1111,6 +1112,289 @@ class _TabPill extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _TeamMemberMultiSelectDropdown extends StatelessWidget {
+  const _TeamMemberMultiSelectDropdown({
+    required this.members,
+    required this.selected,
+    required this.searchController,
+    required this.isExpanded,
+    required this.onToggleExpand,
+    required this.onSearchChanged,
+    required this.onToggleMember,
+  });
+
+  final List<TeamMember> members;
+  final Set<TeamMember> selected;
+  final TextEditingController searchController;
+  final bool isExpanded;
+  final VoidCallback onToggleExpand;
+  final VoidCallback onSearchChanged;
+  final ValueChanged<TeamMember> onToggleMember;
+
+  @override
+  Widget build(BuildContext context) {
+    final selectedList = members.where(selected.contains).toList();
+    final query = searchController.text.trim().toLowerCase();
+    final filtered = query.isEmpty
+        ? members
+        : members
+            .where((m) =>
+                m.name.toLowerCase().contains(query) ||
+                m.role.toLowerCase().contains(query) ||
+                m.initials.toLowerCase().contains(query))
+            .toList();
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (selectedList.isNotEmpty) ...[
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: selectedList.map((m) {
+              return Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.primarySoft,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                      color: AppColors.primary.withValues(alpha: 0.25)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircleAvatar(
+                      radius: 10,
+                      backgroundColor: AppColors.primary,
+                      child: Text(
+                        m.initials,
+                        style: const TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      m.name,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    InkWell(
+                      onTap: () => onToggleMember(m),
+                      borderRadius: BorderRadius.circular(10),
+                      child: const Icon(
+                        Icons.close_rounded,
+                        size: 14,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 8),
+        ],
+        SizedBox(
+          height: 40,
+          child: TextField(
+            controller: searchController,
+            onTap: () {
+              if (!isExpanded) onToggleExpand();
+            },
+            onChanged: (_) {
+              if (!isExpanded) {
+                onToggleExpand();
+              } else {
+                onSearchChanged();
+              }
+            },
+            style: const TextStyle(fontSize: 13.5),
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: 'Type a name to search...',
+              hintStyle: const TextStyle(
+                fontSize: 13,
+                color: AppColors.textMuted,
+              ),
+              prefixIcon: const Icon(
+                Icons.search_rounded,
+                size: 18,
+                color: AppColors.textMuted,
+              ),
+              prefixIconConstraints: const BoxConstraints(
+                minWidth: 38,
+                minHeight: 38,
+              ),
+              suffixIcon: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (query.isNotEmpty)
+                    IconButton(
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 28,
+                        minHeight: 28,
+                      ),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        size: 16,
+                        color: AppColors.textMuted,
+                      ),
+                      onPressed: () {
+                        searchController.clear();
+                        onSearchChanged();
+                      },
+                    ),
+                  IconButton(
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 34,
+                      minHeight: 34,
+                    ),
+                    tooltip: isExpanded ? 'Hide list' : 'Show list',
+                    icon: Icon(
+                      isExpanded
+                          ? Icons.keyboard_arrow_up_rounded
+                          : Icons.keyboard_arrow_down_rounded,
+                      size: 20,
+                      color: AppColors.textSecondary,
+                    ),
+                    onPressed: onToggleExpand,
+                  ),
+                ],
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 0,
+              ),
+              fillColor: AppColors.surface,
+            ),
+          ),
+        ),
+        if (isExpanded) ...[
+          const SizedBox(height: 6),
+          Container(
+            constraints: const BoxConstraints(maxHeight: 220),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(5),
+              border: Border.all(color: AppColors.borderStrong),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.06),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: filtered.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      'No members match "$query"',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    itemCount: filtered.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    itemBuilder: (ctx, idx) {
+                      final m = filtered[idx];
+                      final isSelected = selected.contains(m);
+                      return InkWell(
+                        onTap: () => onToggleMember(m),
+                        hoverColor: AppColors.rowHover,
+                        child: Container(
+                          color: isSelected
+                              ? AppColors.primarySoft.withValues(alpha: 0.65)
+                              : Colors.transparent,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 8),
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 15,
+                                backgroundColor: isSelected
+                                    ? AppColors.primary
+                                    : AppColors.primarySoft,
+                                child: Text(
+                                  m.initials,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: isSelected
+                                        ? Colors.white
+                                        : AppColors.primary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      m.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: isSelected
+                                            ? FontWeight.w600
+                                            : FontWeight.w500,
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                    Text(
+                                      m.role,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Icon(
+                                isSelected
+                                    ? Icons.check_circle_rounded
+                                    : Icons.radio_button_unchecked_rounded,
+                                size: 19,
+                                color: isSelected
+                                    ? AppColors.primary
+                                    : AppColors.borderStrong,
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ],
     );
   }
 }
