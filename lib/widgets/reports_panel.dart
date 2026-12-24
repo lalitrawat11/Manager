@@ -771,8 +771,10 @@ class _ReportsPanelState extends State<ReportsPanel> {
                   const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               child: const Row(
                 children: [
-                  Expanded(flex: 4, child: _ColHead('PERSON')),
-                  Expanded(flex: 3, child: _ColHead('CAPACITY')),
+                  SizedBox(width: 240, child: _ColHead('PERSON')),
+                  SizedBox(width: 16),
+                  Expanded(child: _ColHead('CAPACITY')),
+                  SizedBox(width: 16),
                   SizedBox(
                       width: 72,
                       child: _ColHead('OPEN', align: TextAlign.right)),
@@ -803,8 +805,8 @@ class _ReportsPanelState extends State<ReportsPanel> {
                     child: widget.isDesktop
                           ? Row(
                               children: [
-                                Expanded(
-                                  flex: 4,
+                                SizedBox(
+                                  width: 240,
                                   child: Row(
                                     children: [
                                       CircleAvatar(
@@ -827,6 +829,8 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                           children: [
                                             Text(
                                               r.member.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
                                               style: const TextStyle(
                                                 fontSize: 13.5,
                                                 fontWeight: FontWeight.w600,
@@ -835,6 +839,8 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                             ),
                                             Text(
                                               r.member.role,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
                                               style: const TextStyle(
                                                 fontSize: 11.5,
                                                 color: AppColors.textMuted,
@@ -846,15 +852,15 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                     ],
                                   ),
                                 ),
+                                const SizedBox(width: 16),
                                 Expanded(
-                                  flex: 3,
                                   child: Row(
                                     children: [
                                       Expanded(
                                         child: LinearProgressIndicator(
                                           value: (r.open / maxOpen)
                                               .clamp(0.0, 1.0),
-                                          minHeight: 6,
+                                          minHeight: 7,
                                           borderRadius:
                                               BorderRadius.circular(5),
                                           backgroundColor:
@@ -862,9 +868,9 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                           color: level.fg,
                                         ),
                                       ),
-                                      const SizedBox(width: 10),
+                                      const SizedBox(width: 12),
                                       SizedBox(
-                                        width: 82,
+                                        width: 84,
                                         child: _LegendPill(
                                           color: level.fg,
                                           bg: level.bg,
@@ -874,6 +880,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                     ],
                                   ),
                                 ),
+                                const SizedBox(width: 16),
                                 SizedBox(
                                   width: 72,
                                   child: _ClickableNumber(
