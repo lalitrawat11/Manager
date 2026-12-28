@@ -21,8 +21,8 @@ import '../widgets/tasks_table_panel.dart';
 enum NavSection {
   home('Home', Icons.home_outlined, Icons.home_rounded),
   projects('Projects', Icons.folder_outlined, Icons.folder_rounded),
-  sites('Sites', Icons.location_on_outlined, Icons.location_on_rounded),
   tasks('Tasks', Icons.view_kanban_outlined, Icons.view_kanban_rounded),
+  sites('Sites', Icons.location_on_outlined, Icons.location_on_rounded),
   calendar('Calendar', Icons.calendar_month_outlined, Icons.calendar_month_rounded),
   reports('Reports', Icons.bar_chart_outlined, Icons.bar_chart_rounded),
   team('Team', Icons.groups_outlined, Icons.groups_rounded);

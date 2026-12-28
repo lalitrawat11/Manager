@@ -360,9 +360,19 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _buildMainContent(task),
-                        const SizedBox(height: 20),
-                        _buildPropertiesSidebar(task),
+                        _buildHeaderAndDescription(
+                          task,
+                          showStatusAboveDescription: true,
+                        ),
+                        const SizedBox(height: 18),
+                        _buildPropertiesSidebar(
+                          task,
+                          includeStatusPicker: false,
+                        ),
+                        const SizedBox(height: 22),
+                        const Divider(),
+                        const SizedBox(height: 18),
+                        _buildActivitySection(task),
                       ],
                     ),
                   ),
@@ -373,6 +383,42 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
   }
 
   Widget _buildMainContent(WorkTask task) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildHeaderAndDescription(task),
+        const SizedBox(height: 22),
+        const Divider(),
+        const SizedBox(height: 18),
+        _buildActivitySection(task),
+      ],
+    );
+  }
+
+  Widget _buildStatusDropdownPill(WorkTask task) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: PopupMenuButton<TaskStatus>(
+        tooltip: 'Change status',
+        onSelected: widget.onStatusChanged,
+        itemBuilder: (_) => TaskStatus.values
+            .map(
+              (s) => PopupMenuItem<TaskStatus>(
+                value: s,
+                height: 36,
+                child: JiraStatusLozenge(status: s),
+              ),
+            )
+            .toList(),
+        child: JiraStatusLozenge(status: task.status, showCaret: true),
+      ),
+    );
+  }
+
+  Widget _buildHeaderAndDescription(
+    WorkTask task, {
+    bool showStatusAboveDescription = false,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -389,7 +435,12 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
             ),
           ),
         ),
-        const SizedBox(height: 20),
+        if (showStatusAboveDescription) ...[
+          const SizedBox(height: 12),
+          _buildStatusDropdownPill(task),
+          const SizedBox(height: 16),
+        ] else
+          const SizedBox(height: 20),
 
         // Description (subtle tinted block, Jira style)
         Text(
@@ -491,10 +542,14 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
           ),
         ],
 
-        const SizedBox(height: 22),
-        const Divider(),
-        const SizedBox(height: 18),
+      ],
+    );
+  }
 
+  Widget _buildActivitySection(WorkTask task) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         // Jira Activity / Comments Section (subtle-but-defined bordered box)
         Text(
           'Activity',
@@ -630,29 +685,17 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
     );
   }
 
-  Widget _buildPropertiesSidebar(WorkTask task) {
+  Widget _buildPropertiesSidebar(
+    WorkTask task, {
+    bool includeStatusPicker = true,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Top Status dropdown pill (Jira style)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: PopupMenuButton<TaskStatus>(
-            tooltip: 'Change status',
-            onSelected: widget.onStatusChanged,
-            itemBuilder: (_) => TaskStatus.values
-                .map(
-                  (s) => PopupMenuItem<TaskStatus>(
-                    value: s,
-                    height: 36,
-                    child: JiraStatusLozenge(status: s),
-                  ),
-                )
-                .toList(),
-            child: JiraStatusLozenge(status: task.status, showCaret: true),
-          ),
-        ),
-        const SizedBox(height: 14),
+        if (includeStatusPicker) ...[
+          _buildStatusDropdownPill(task),
+          const SizedBox(height: 14),
+        ],
 
         // Subtle-but-defined bordered Details card
         Container(

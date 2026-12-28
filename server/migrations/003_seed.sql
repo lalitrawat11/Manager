@@ -67,3 +67,13 @@ INSERT INTO wms.employees (employee_code, first_name, last_name, email, designat
 SELECT 'EMP-003', 'Aarav', 'Sharma', 'aarav@workops.local', 'Backend Engineer', d.department_id
 FROM wms.departments d WHERE d.department_name = 'Engineering'
 ON CONFLICT (employee_code) DO NOTHING;
+
+INSERT INTO wms.employees (employee_code, first_name, last_name, email, designation, department_id)
+SELECT 'EMP-004', 'Rohan', 'Mehta', 'rohan@workops.local', 'Field Engineer', d.department_id
+FROM wms.departments d WHERE d.department_name = 'Operations'
+ON CONFLICT (employee_code) DO NOTHING;
+
+INSERT INTO wms.employees (employee_code, first_name, last_name, email, designation, department_id)
+SELECT 'EMP-005', 'Neha', 'Kapoor', 'neha@workops.local', 'QA Engineer', d.department_id
+FROM wms.departments d WHERE d.department_name = 'Engineering'
+ON CONFLICT (employee_code) DO NOTHING;

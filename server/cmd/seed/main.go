@@ -37,6 +37,8 @@ func main() {
 		{EmployeeCode: "EMP-001", Username: "lalit", Email: "lalit@workops.local", Role: "admin"},
 		{EmployeeCode: "EMP-002", Username: "priya", Email: "priya@workops.local", Role: "manager"},
 		{EmployeeCode: "EMP-003", Username: "aarav", Email: "aarav@workops.local", Role: "employee"},
+		{EmployeeCode: "EMP-004", Username: "rohan", Email: "rohan@workops.local", Role: "employee"},
+		{EmployeeCode: "EMP-005", Username: "neha", Email: "neha@workops.local", Role: "employee"},
 	}
 
 	for _, u := range users {
