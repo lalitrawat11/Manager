@@ -57,8 +57,29 @@ class ApiClient {
   final http.Client _http;
 
   AuthSession? _session;
+  Future<AuthSession?>? _refreshInFlight;
   AuthSession? get session => _session;
   bool get isAuthenticated => _session != null;
+
+  /// Executes an authenticated request and transparently refreshes the access
+  /// token once on HTTP 401 before retrying.
+  Future<http.Response> _authed(Future<http.Response> Function() send) async {
+    var res = await send();
+    if (res.statusCode == 401 && (_session?.refreshToken.isNotEmpty ?? false)) {
+      final refreshed = await _refreshOnce();
+      if (refreshed != null) {
+        res = await send();
+      }
+    }
+    return res;
+  }
+
+  Future<AuthSession?> _refreshOnce() {
+    _refreshInFlight ??= restoreSession().whenComplete(() {
+      _refreshInFlight = null;
+    });
+    return _refreshInFlight!;
+  }
 
   Map<String, String> _headers({bool jsonBody = true}) {
     final h = <String, String>{};
@@ -164,16 +185,99 @@ class ApiClient {
   // Employees
   // ---------------------------------------------------------------------------
   Future<List<Map<String, dynamic>>> fetchEmployees() async {
-    final res = await _http.get(_uri('/employees'), headers: _headers(jsonBody: false));
+    final res = await _authed(() => _http.get(
+          _uri('/employees'),
+          headers: _headers(jsonBody: false),
+        ));
     final data = _decodeResponse(res) as Map<String, dynamic>;
     return List<Map<String, dynamic>>.from(data['employees'] as List);
+  }
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final res = await _authed(() => _http.post(
+          _uri('/auth/change-password'),
+          headers: _headers(),
+          body: jsonEncode({
+            'current_password': currentPassword,
+            'new_password': newPassword,
+          }),
+        ));
+    _decodeResponse(res);
+  }
+
+  Future<void> adminResetPassword({
+    required String userId,
+    required String newPassword,
+  }) async {
+    final res = await _authed(() => _http.post(
+          _uri('/users/$userId/reset-password'),
+          headers: _headers(),
+          body: jsonEncode({'new_password': newPassword}),
+        ));
+    _decodeResponse(res);
+  }
+
+  Future<void> updateUser({
+    required String userId,
+    bool? isActive,
+    String? role,
+  }) async {
+    final res = await _authed(() => _http.patch(
+          _uri('/users/$userId'),
+          headers: _headers(),
+          body: jsonEncode({
+            if (isActive != null) 'is_active': isActive,
+            if (role != null) 'role': role,
+          }),
+        ));
+    _decodeResponse(res);
+  }
+
+  Future<Map<String, dynamic>> updateEmployee(
+    String employeeId,
+    Map<String, dynamic> payload,
+  ) async {
+    final res = await _authed(() => _http.patch(
+          _uri('/employees/$employeeId'),
+          headers: _headers(),
+          body: jsonEncode(payload),
+        ));
+    return _decodeResponse(res) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> patchProject(
+    String projectId,
+    Map<String, dynamic> payload,
+  ) async {
+    final res = await _authed(() => _http.patch(
+          _uri('/projects/$projectId'),
+          headers: _headers(),
+          body: jsonEncode(payload),
+        ));
+    return _decodeResponse(res) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> patchSite(
+    String siteId,
+    Map<String, dynamic> payload,
+  ) async {
+    final res = await _authed(() => _http.patch(
+          _uri('/sites/$siteId'),
+          headers: _headers(),
+          body: jsonEncode(payload),
+        ));
+    return _decodeResponse(res) as Map<String, dynamic>;
   }
 
   // ---------------------------------------------------------------------------
   // Projects
   // ---------------------------------------------------------------------------
   Future<List<Map<String, dynamic>>> fetchProjects() async {
-    final res = await _http.get(_uri('/projects'), headers: _headers(jsonBody: false));
+    final res = await _authed(() =>
+        _http.get(_uri('/projects'), headers: _headers(jsonBody: false)));
     final data = _decodeResponse(res) as Map<String, dynamic>;
     return List<Map<String, dynamic>>.from(data['projects'] as List);
   }
@@ -186,6 +290,7 @@ class ApiClient {
     String? endDate,
     String projectStatus = 'planned',
     List<String> memberIds = const [],
+    Map<String, String> memberRoles = const {},
   }) async {
     final res = await _http.post(
       _uri('/projects'),
@@ -198,6 +303,7 @@ class ApiClient {
         'end_date': endDate,
         'project_status': projectStatus,
         'member_ids': memberIds,
+        if (memberRoles.isNotEmpty) 'member_roles': memberRoles,
       }),
     );
     return _decodeResponse(res) as Map<String, dynamic>;
@@ -220,7 +326,8 @@ class ApiClient {
   // Sites & Visits
   // ---------------------------------------------------------------------------
   Future<List<Map<String, dynamic>>> fetchSites() async {
-    final res = await _http.get(_uri('/sites'), headers: _headers(jsonBody: false));
+    final res = await _authed(
+        () => _http.get(_uri('/sites'), headers: _headers(jsonBody: false)));
     final data = _decodeResponse(res) as Map<String, dynamic>;
     return List<Map<String, dynamic>>.from(data['sites'] as List);
   }
@@ -280,7 +387,8 @@ class ApiClient {
   // Tasks, Time, Comments & Attachments
   // ---------------------------------------------------------------------------
   Future<List<Map<String, dynamic>>> fetchTasks() async {
-    final res = await _http.get(_uri('/tasks'), headers: _headers(jsonBody: false));
+    final res = await _authed(
+        () => _http.get(_uri('/tasks'), headers: _headers(jsonBody: false)));
     final data = _decodeResponse(res) as Map<String, dynamic>;
     return List<Map<String, dynamic>>.from(data['tasks'] as List);
   }

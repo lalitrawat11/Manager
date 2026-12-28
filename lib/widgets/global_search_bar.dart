@@ -210,7 +210,7 @@ class _GlobalSearchBarState extends State<GlobalSearchBar> {
                       padding: const EdgeInsets.all(20),
                       child: Text(
                         'No matches for "$query"',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
                           color: AppColors.textSecondary,
                         ),
@@ -332,7 +332,7 @@ class _GlobalSearchBarState extends State<GlobalSearchBar> {
                     isDense: true,
                     hintText:
                         'Search tasks, projects, sites, people… (supports *)',
-                    hintStyle: const TextStyle(
+                    hintStyle: TextStyle(
                       fontSize: 12.5,
                       color: AppColors.textMuted,
                     ),
@@ -340,7 +340,7 @@ class _GlobalSearchBarState extends State<GlobalSearchBar> {
                         ? IconButton(
                             padding: EdgeInsets.zero,
                             constraints: const BoxConstraints(),
-                            icon: const Icon(Icons.close_rounded,
+                            icon: Icon(Icons.close_rounded,
                                 size: 16, color: AppColors.textMuted),
                             onPressed: _clearAndClose,
                           )
@@ -376,7 +376,7 @@ class _GlobalSearchBarState extends State<GlobalSearchBar> {
                   borderRadius: BorderRadius.circular(5),
                   border: Border.all(color: AppColors.border),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.search_rounded,
                   size: 18,
                   color: AppColors.textPrimary,
@@ -400,7 +400,7 @@ class _GroupLabel extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
       child: Text(
         text,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 10.5,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.6,
@@ -451,7 +451,7 @@ class _ResultTile extends StatelessWidget {
               child: Text(
                 code,
                 style: AppTypography.tabular(
-                  const TextStyle(
+                  TextStyle(
                     fontSize: 10.5,
                     fontWeight: FontWeight.w700,
                     color: AppColors.textPrimary,
@@ -468,7 +468,7 @@ class _ResultTile extends StatelessWidget {
                     title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w500,
                       color: AppColors.textPrimary,
@@ -478,7 +478,7 @@ class _ResultTile extends StatelessWidget {
                     subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 11,
                       color: AppColors.textMuted,
                     ),

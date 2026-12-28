@@ -29,6 +29,7 @@ class ProjectsListView extends StatefulWidget {
     required String description,
     required ProjectStatus status,
     required List<TeamMember> members,
+    Map<String, String> memberRoles,
     DateTime? startDate,
     DateTime? endDate,
   }) onCreateProject;
@@ -57,6 +58,7 @@ class _ProjectsListViewState extends State<ProjectsListView> {
     DateTime? endDate;
     String? validationError;
     final selectedMembers = <TeamMember>{};
+    final memberRoleValues = <String, String>{};
     var membersExpanded = false;
 
     final ok = await showDialog<bool>(
@@ -79,10 +81,12 @@ class _ProjectsListViewState extends State<ProjectsListView> {
                         width: 110,
                         child: TextField(
                           controller: codeCtrl,
+                          maxLength: 50,
                           textCapitalization: TextCapitalization.characters,
                           decoration: const InputDecoration(
                             labelText: 'Code *',
                             hintText: 'e.g. PWR',
+                            counterText: '',
                           ),
                         ),
                       ),
@@ -90,10 +94,12 @@ class _ProjectsListViewState extends State<ProjectsListView> {
                       Expanded(
                         child: TextField(
                           controller: nameCtrl,
+                          maxLength: 200,
                           autofocus: true,
                           decoration: const InputDecoration(
                             labelText: 'Project Name *',
                             hintText: 'e.g. West Zone Grid Metering',
+                            counterText: '',
                           ),
                         ),
                       ),
@@ -171,7 +177,7 @@ class _ProjectsListViewState extends State<ProjectsListView> {
                     const SizedBox(height: 10),
                     Text(
                       validationError!,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         color: AppColors.alertRed,
                         fontWeight: FontWeight.w600,
@@ -179,7 +185,7 @@ class _ProjectsListViewState extends State<ProjectsListView> {
                     ),
                   ],
                   const SizedBox(height: 14),
-                  const Text(
+                  Text(
                     'Assign Team Members',
                     style: TextStyle(
                       fontSize: 12.5,
@@ -200,12 +206,75 @@ class _ProjectsListViewState extends State<ProjectsListView> {
                       setDialogState(() {
                         if (selectedMembers.contains(member)) {
                           selectedMembers.remove(member);
+                          if (member.employeeId != null) {
+                            memberRoleValues.remove(member.employeeId);
+                          }
                         } else {
                           selectedMembers.add(member);
                         }
                       });
                     },
                   ),
+                  if (selectedMembers.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      'Project Role (optional)',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    ...selectedMembers.map((m) {
+                      final key = m.employeeId ?? m.name;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              flex: 2,
+                              child: Text(
+                                m.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              flex: 3,
+                              child: SizedBox(
+                                height: 34,
+                                child: TextFormField(
+                                  key: ValueKey('role-$key'),
+                                  initialValue: memberRoleValues[key] ?? '',
+                                  maxLength: 100,
+                                  style: const TextStyle(fontSize: 12.5),
+                                  onChanged: (v) =>
+                                      memberRoleValues[key] = v.trim(),
+                                  decoration: InputDecoration(
+                                    isDense: true,
+                                    counterText: '',
+                                    hintText: 'e.g. Project Lead, Engineer',
+                                    hintStyle: TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.textMuted),
+                                    contentPadding: EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 8),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                  ],
                 ],
               ),
             ),
@@ -240,12 +309,21 @@ class _ProjectsListViewState extends State<ProjectsListView> {
     );
 
     if (ok == true) {
+      final cleanRoles = <String, String>{};
+      for (final m in selectedMembers) {
+        final eid = m.employeeId;
+        if (eid != null) {
+          final r = (memberRoleValues[eid] ?? '').trim();
+          if (r.isNotEmpty) cleanRoles[eid] = r;
+        }
+      }
       widget.onCreateProject(
         code: codeCtrl.text.trim().toUpperCase(),
         name: nameCtrl.text.trim(),
         description: descCtrl.text.trim(),
         status: status,
         members: selectedMembers.toList(),
+        memberRoles: cleanRoles,
         startDate: startDate,
         endDate: endDate,
       );
@@ -289,7 +367,7 @@ class _ProjectsListViewState extends State<ProjectsListView> {
                     decoration: InputDecoration(
                       isDense: true,
                       hintText: 'Search projects...',
-                      hintStyle: const TextStyle(
+                      hintStyle: TextStyle(
                           fontSize: 12.5, color: AppColors.textMuted),
                       prefixIcon: const Icon(Icons.search_rounded, size: 17),
                       prefixIconConstraints:
@@ -364,7 +442,7 @@ class _ProjectsListViewState extends State<ProjectsListView> {
                     ? '${filtered.length} projects (All org)'
                     : '${filtered.length} assigned projects',
                 style: AppTypography.tabular(
-                  const TextStyle(
+                  TextStyle(
                     fontSize: 12.5,
                     color: AppColors.textMuted,
                   ),
@@ -385,7 +463,7 @@ class _ProjectsListViewState extends State<ProjectsListView> {
                     borderRadius: BorderRadius.circular(5),
                     border: Border.all(color: AppColors.border),
                   ),
-                  child: const Row(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.lock_outline_rounded,
@@ -406,7 +484,7 @@ class _ProjectsListViewState extends State<ProjectsListView> {
         const SizedBox(height: 16),
         Expanded(
           child: filtered.isEmpty
-              ? const Center(
+              ? Center(
                   child: Text(
                     'No projects assigned or matching your search.',
                     style: TextStyle(color: AppColors.textSecondary),
@@ -506,7 +584,7 @@ class _ProjectCard extends StatelessWidget {
                     child: Text(
                       project.code,
                       style: AppTypography.tabular(
-                        const TextStyle(
+                        TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                           color: AppColors.primary,
@@ -538,7 +616,7 @@ class _ProjectCard extends StatelessWidget {
                 project.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 15.5,
                   fontWeight: FontWeight.w700,
                   color: AppColors.textPrimary,
@@ -551,7 +629,7 @@ class _ProjectCard extends StatelessWidget {
                     : project.description,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
                   color: AppColors.textSecondary,
                   height: 1.4,
@@ -609,7 +687,7 @@ class _MiniStat extends StatelessWidget {
         Text(
           text,
           style: AppTypography.tabular(
-            const TextStyle(
+            TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w500,
               color: AppColors.textSecondary,
@@ -636,6 +714,7 @@ class ProjectDetailPage extends StatefulWidget {
     required this.onCreateTaskInProject,
     required this.onCreateSiteInProject,
     required this.onToggleProjectMember,
+    this.onUpdateProject,
   });
 
   final ProjectItem project;
@@ -648,6 +727,7 @@ class ProjectDetailPage extends StatefulWidget {
   final void Function(WorkTask task, TaskStatus newStatus) onUpdateTaskStatus;
   final void Function({
     required String title,
+    String? description,
     required String projectCode,
     required String assignee,
     required TaskPriority priority,
@@ -659,6 +739,13 @@ class ProjectDetailPage extends StatefulWidget {
   }) onCreateTaskInProject;
   final VoidCallback onCreateSiteInProject;
   final ValueChanged<TeamMember> onToggleProjectMember;
+  final Future<void> Function({
+    required String name,
+    required String description,
+    required ProjectStatus status,
+    DateTime? startDate,
+    DateTime? endDate,
+  })? onUpdateProject;
 
   @override
   State<ProjectDetailPage> createState() => _ProjectDetailPageState();
@@ -666,6 +753,152 @@ class ProjectDetailPage extends StatefulWidget {
 
 class _ProjectDetailPageState extends State<ProjectDetailPage> {
   int _tabIndex = 0; // 0 = Tasks, 1 = Sites, 2 = People
+
+  Future<void> _showEditProjectDialog() async {
+    final p = widget.project;
+    final nameCtrl = TextEditingController(text: p.name);
+    final descCtrl = TextEditingController(text: p.description);
+    var status = p.status;
+    DateTime? startDate = p.startDate;
+    DateTime? endDate = p.dueDate;
+    String? error;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+          title: Text('Edit Project (${p.code})'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: nameCtrl,
+                    maxLength: 200,
+                    decoration: const InputDecoration(
+                      labelText: 'Project Name *',
+                      counterText: '',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: descCtrl,
+                    maxLines: 3,
+                    decoration: const InputDecoration(labelText: 'Description'),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<ProjectStatus>(
+                    initialValue: status,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Status'),
+                    items: ProjectStatus.values
+                        .map((s) =>
+                            DropdownMenuItem(value: s, child: Text(s.label)))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setDialogState(() => status = v);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            final d = await showDatePicker(
+                              context: ctx,
+                              initialDate: startDate ?? DateTime.now(),
+                              firstDate: DateTime(2020),
+                              lastDate: DateTime(2035),
+                            );
+                            if (d != null) setDialogState(() => startDate = d);
+                          },
+                          icon: const Icon(Icons.calendar_today_outlined,
+                              size: 14),
+                          label: Text(startDate == null
+                              ? 'Start Date'
+                              : formatDateWithYear(startDate!)),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            final d = await showDatePicker(
+                              context: ctx,
+                              initialDate:
+                                  endDate ?? startDate ?? DateTime.now(),
+                              firstDate: startDate ?? DateTime(2020),
+                              lastDate: DateTime(2035),
+                            );
+                            if (d != null) setDialogState(() => endDate = d);
+                          },
+                          icon: const Icon(Icons.event_outlined, size: 14),
+                          label: Text(endDate == null
+                              ? 'End Date'
+                              : formatDateWithYear(endDate!)),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (error != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      error!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.alertRed,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (nameCtrl.text.trim().isEmpty) {
+                  setDialogState(() => error = 'Project name is required.');
+                  return;
+                }
+                if (startDate != null &&
+                    endDate != null &&
+                    endDate!.isBefore(startDate!)) {
+                  setDialogState(() =>
+                      error = 'End date must be on or after start date.');
+                  return;
+                }
+                Navigator.of(ctx).pop(true);
+              },
+              child: const Text('Save Changes'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (ok == true) {
+      await widget.onUpdateProject?.call(
+        name: nameCtrl.text.trim(),
+        description: descCtrl.text.trim(),
+        status: status,
+        startDate: startDate,
+        endDate: endDate,
+      );
+    }
+    nameCtrl.dispose();
+    descCtrl.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -694,12 +927,12 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
                     icon: const Icon(Icons.arrow_back_rounded, size: 17),
                     label: const Text('Projects'),
                   ),
-                  const Text(' / ',
+                  Text(' / ',
                       style: TextStyle(color: AppColors.textMuted)),
                   Text(
                     p.code,
                     style: AppTypography.tabular(
-                      const TextStyle(
+                      TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
                         color: AppColors.primary,
@@ -707,6 +940,20 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
                     ),
                   ),
                   const Spacer(),
+                  if (canManage && widget.onUpdateProject != null) ...[
+                    OutlinedButton.icon(
+                      onPressed: _showEditProjectDialog,
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: const Icon(Icons.edit_outlined, size: 14),
+                      label: const Text('Edit', style: TextStyle(fontSize: 12)),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -728,7 +975,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
               const SizedBox(height: 6),
               Text(
                 p.name,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
                   color: AppColors.textPrimary,
@@ -738,7 +985,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
                 const SizedBox(height: 4),
                 Text(
                   p.description,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13.5,
                     color: AppColors.textSecondary,
                   ),
@@ -805,7 +1052,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
           children: [
             Text(
               'Project Sites (${widget.sites.length})',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
                 color: AppColors.textPrimary,
@@ -823,7 +1070,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
         const SizedBox(height: 14),
         Expanded(
           child: widget.sites.isEmpty
-              ? const Center(
+              ? Center(
                   child: Text(
                     'No sites linked to this project yet (in-house project).',
                     style: TextStyle(color: AppColors.textSecondary),
@@ -859,7 +1106,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
                                   color: AppColors.primarySoft,
                                   borderRadius: BorderRadius.circular(5),
                                 ),
-                                child: const Icon(Icons.location_on_outlined,
+                                child: Icon(Icons.location_on_outlined,
                                     color: AppColors.primary, size: 20),
                               ),
                               const SizedBox(width: 12),
@@ -869,7 +1116,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
                                   children: [
                                     Text(
                                       site.name,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 14.5,
                                         fontWeight: FontWeight.w700,
                                         color: AppColors.textPrimary,
@@ -881,7 +1128,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: AppTypography.tabular(
-                                        const TextStyle(
+                                        TextStyle(
                                           fontSize: 12.5,
                                           color: AppColors.textSecondary,
                                         ),
@@ -906,7 +1153,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
                                 text: '$siteTasksCount tasks',
                               ),
                               const SizedBox(width: 6),
-                              const Icon(Icons.chevron_right_rounded,
+                              Icon(Icons.chevron_right_rounded,
                                   color: AppColors.textMuted),
                             ],
                           ),
@@ -938,7 +1185,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
                 Expanded(
                   child: Text(
                     'People Assigned to ${widget.project.code} (${members.length})',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w700,
                       color: AppColors.textPrimary,
@@ -979,7 +1226,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
                         color: AppColors.primarySoft,
                         borderRadius: BorderRadius.circular(5),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(Icons.person_add_alt_1_outlined,
@@ -1034,7 +1281,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
                           children: [
                             Text(
                               m.name,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
                                 color: AppColors.textPrimary,
@@ -1042,7 +1289,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
                             ),
                             Text(
                               m.role,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12.5,
                                 color: AppColors.textSecondary,
                               ),
@@ -1059,7 +1306,7 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
                         ),
                         child: Text(
                           isOwner ? 'OWNER' : m.orgRole.label.toUpperCase(),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                             color: AppColors.textSecondary,
@@ -1184,7 +1431,7 @@ class _TeamMemberMultiSelectDropdown extends StatelessWidget {
                     const SizedBox(width: 6),
                     Text(
                       m.name,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
                         color: AppColors.textPrimary,
@@ -1194,7 +1441,7 @@ class _TeamMemberMultiSelectDropdown extends StatelessWidget {
                     InkWell(
                       onTap: () => onToggleMember(m),
                       borderRadius: BorderRadius.circular(10),
-                      child: const Icon(
+                      child: Icon(
                         Icons.close_rounded,
                         size: 14,
                         color: AppColors.textSecondary,
@@ -1225,11 +1472,11 @@ class _TeamMemberMultiSelectDropdown extends StatelessWidget {
             decoration: InputDecoration(
               isDense: true,
               hintText: 'Type a name to search...',
-              hintStyle: const TextStyle(
+              hintStyle: TextStyle(
                 fontSize: 13,
                 color: AppColors.textMuted,
               ),
-              prefixIcon: const Icon(
+              prefixIcon: Icon(
                 Icons.search_rounded,
                 size: 18,
                 color: AppColors.textMuted,
@@ -1248,7 +1495,7 @@ class _TeamMemberMultiSelectDropdown extends StatelessWidget {
                         minWidth: 28,
                         minHeight: 28,
                       ),
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.close_rounded,
                         size: 16,
                         color: AppColors.textMuted,
@@ -1305,7 +1552,7 @@ class _TeamMemberMultiSelectDropdown extends StatelessWidget {
                     padding: const EdgeInsets.all(16),
                     child: Text(
                       'No members match "$query"',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
                         color: AppColors.textMuted,
                       ),
@@ -1368,7 +1615,7 @@ class _TeamMemberMultiSelectDropdown extends StatelessWidget {
                                       m.role,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 11.5,
                                         color: AppColors.textMuted,
                                       ),

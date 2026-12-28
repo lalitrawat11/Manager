@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"workops-server/internal/middleware"
@@ -120,6 +121,114 @@ func (h *AdminHandler) CreateEmployee(w http.ResponseWriter, r *http.Request) {
 
 	LogAudit(r.Context(), h.DB, claims.UserID, "employee.create", "employee", e.EmployeeID, nil, e)
 	WriteJSON(w, http.StatusCreated, e)
+}
+
+func (h *AdminHandler) UpdateEmployee(w http.ResponseWriter, r *http.Request) {
+	claims, _ := middleware.GetClaims(r.Context())
+	employeeID := chi.URLParam(r, "employeeId")
+
+	var req struct {
+		FirstName    *string `json:"first_name"`
+		LastName     *string `json:"last_name"`
+		Email        *string `json:"email"`
+		Phone        *string `json:"phone"`
+		Designation  *string `json:"designation"`
+		DepartmentID *string `json:"department_id"`
+		IsActive     *bool   `json:"is_active"`
+	}
+	if err := DecodeJSON(r, &req); err != nil {
+		WriteError(w, http.StatusBadRequest, "invalid JSON payload")
+		return
+	}
+
+	var e models.Employee
+	err := h.DB.QueryRow(r.Context(), `
+		UPDATE wms.employees
+		SET first_name    = COALESCE(NULLIF(trim($2::text), ''), first_name),
+		    last_name     = COALESCE($3, last_name),
+		    email         = COALESCE(NULLIF(trim($4::text), ''), email),
+		    phone         = COALESCE($5, phone),
+		    designation   = COALESCE($6, designation),
+		    department_id = CASE WHEN $7::text IS NULL THEN department_id ELSE NULLIF($7::text, '')::uuid END,
+		    is_active     = COALESCE($8, is_active),
+		    updated_at    = now()
+		WHERE employee_id = $1::uuid
+		RETURNING employee_id::text, employee_code, first_name, last_name, email, phone,
+		          designation, department_id::text, employment_status, is_active
+	`, employeeID, req.FirstName, req.LastName, req.Email, req.Phone, req.Designation, req.DepartmentID, req.IsActive).Scan(
+		&e.EmployeeID, &e.EmployeeCode, &e.FirstName, &e.LastName, &e.Email,
+		&e.Phone, &e.Designation, &e.DepartmentID, &e.EmploymentStatus, &e.IsActive,
+	)
+	if err != nil {
+		WriteError(w, http.StatusBadRequest, "failed to update employee: "+err.Error())
+		return
+	}
+
+	LogAudit(r.Context(), h.DB, claims.UserID, "employee.update", "employee", e.EmployeeID, nil, e)
+	WriteJSON(w, http.StatusOK, e)
+}
+
+func (h *AdminHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
+	claims, _ := middleware.GetClaims(r.Context())
+	userID := chi.URLParam(r, "userId")
+
+	var req struct {
+		IsActive *bool   `json:"is_active"`
+		Role     *string `json:"role"`
+	}
+	if err := DecodeJSON(r, &req); err != nil {
+		WriteError(w, http.StatusBadRequest, "invalid JSON payload")
+		return
+	}
+
+	tx, err := h.DB.Begin(r.Context())
+	if err != nil {
+		WriteError(w, http.StatusInternalServerError, "failed to start transaction")
+		return
+	}
+	defer tx.Rollback(r.Context())
+
+	if req.IsActive != nil {
+		tag, err := tx.Exec(r.Context(), `
+			UPDATE wms.users SET is_active = $2, updated_at = now() WHERE user_id = $1::uuid
+		`, userID, *req.IsActive)
+		if err != nil || tag.RowsAffected() == 0 {
+			WriteError(w, http.StatusNotFound, "user not found")
+			return
+		}
+		if !*req.IsActive {
+			_, _ = tx.Exec(r.Context(), `
+				UPDATE wms.user_sessions SET revoked_at = now()
+				WHERE user_id = $1::uuid AND revoked_at IS NULL
+			`, userID)
+		}
+	}
+
+	if req.Role != nil && strings.TrimSpace(*req.Role) != "" {
+		roleName := strings.ToLower(strings.TrimSpace(*req.Role))
+		var roleID string
+		if err := tx.QueryRow(r.Context(), `
+			SELECT role_id::text FROM wms.roles WHERE lower(role_name) = $1
+		`, roleName).Scan(&roleID); err != nil {
+			WriteError(w, http.StatusBadRequest, "unknown role: "+roleName)
+			return
+		}
+		_, _ = tx.Exec(r.Context(), `DELETE FROM wms.user_roles WHERE user_id = $1::uuid`, userID)
+		if _, err := tx.Exec(r.Context(), `
+			INSERT INTO wms.user_roles (user_id, role_id) VALUES ($1::uuid, $2::uuid)
+		`, userID, roleID); err != nil {
+			WriteError(w, http.StatusInternalServerError, "failed to assign role")
+			return
+		}
+	}
+
+	if err := tx.Commit(r.Context()); err != nil {
+		WriteError(w, http.StatusInternalServerError, "failed to commit user update")
+		return
+	}
+
+	LogAudit(r.Context(), h.DB, claims.UserID, "user.update", "user", userID, nil, req)
+	WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 func (h *AdminHandler) ListUsers(w http.ResponseWriter, r *http.Request) {

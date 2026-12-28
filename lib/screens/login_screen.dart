@@ -20,10 +20,8 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final TextEditingController _identifierCtrl =
-      TextEditingController(text: 'lalit@workops.local');
-  final TextEditingController _passwordCtrl =
-      TextEditingController(text: 'Admin@123');
+  final TextEditingController _identifierCtrl = TextEditingController();
+  final TextEditingController _passwordCtrl = TextEditingController();
   bool _obscure = true;
   bool _loading = false;
   String? _error;
@@ -67,12 +65,6 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  void _quickFill(String email) {
-    _identifierCtrl.text = email;
-    _passwordCtrl.text = 'Admin@123';
-    setState(() => _error = null);
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -105,7 +97,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           color: Colors.white, size: 20),
                     ),
                     const SizedBox(width: 10),
-                    const Column(
+                    Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
@@ -172,7 +164,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     child: Text(
                       _error!,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
                         color: AppColors.alertRed,
                         fontWeight: FontWeight.w500,
@@ -193,62 +185,6 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         )
                       : const Text('Sign in'),
-                ),
-                const SizedBox(height: 18),
-                const Divider(),
-                const SizedBox(height: 12),
-                const Text(
-                  'DEV QUICK FILL (PASSWORD: Admin@123)',
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
-                    color: AppColors.textMuted,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    OutlinedButton(
-                      onPressed: () => _quickFill('lalit@workops.local'),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 6),
-                        minimumSize: Size.zero,
-                      ),
-                      child: const Text('Admin', style: TextStyle(fontSize: 12)),
-                    ),
-                    OutlinedButton(
-                      onPressed: () => _quickFill('priya@workops.local'),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 6),
-                        minimumSize: Size.zero,
-                      ),
-                      child:
-                          const Text('Manager', style: TextStyle(fontSize: 12)),
-                    ),
-                    OutlinedButton(
-                      onPressed: () => _quickFill('aarav@workops.local'),
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 6),
-                        minimumSize: Size.zero,
-                      ),
-                      child: const Text('Employee',
-                          style: TextStyle(fontSize: 12)),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                TextButton(
-                  onPressed: widget.onContinueOfflineDemo,
-                  child: const Text(
-                    'Continue with offline demo data →',
-                    style: TextStyle(fontSize: 12.5),
-                  ),
                 ),
               ],
             ),

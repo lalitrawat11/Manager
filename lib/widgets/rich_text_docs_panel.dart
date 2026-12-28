@@ -183,7 +183,7 @@ class _RichTextDocsPanelState extends State<RichTextDocsPanel> {
                         widget.title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
                           color: AppColors.textPrimary,
@@ -194,7 +194,7 @@ class _RichTextDocsPanelState extends State<RichTextDocsPanel> {
                         widget.subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
                           color: AppColors.textSecondary,
                         ),
@@ -235,7 +235,7 @@ class _RichTextDocsPanelState extends State<RichTextDocsPanel> {
                   IconButton(
                     tooltip: 'Close',
                     onPressed: widget.onClose,
-                    icon: const Icon(Icons.close,
+                    icon: Icon(Icons.close,
                         size: 20, color: AppColors.textSecondary),
                   ),
                 ],
@@ -287,7 +287,7 @@ class _RichTextDocsPanelState extends State<RichTextDocsPanel> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'MARKDOWN (content_md)',
                             style: TextStyle(
                               fontSize: 11,
@@ -303,7 +303,7 @@ class _RichTextDocsPanelState extends State<RichTextDocsPanel> {
                             style: const TextStyle(fontSize: 13.5, height: 1.5),
                           ),
                           const SizedBox(height: 18),
-                          const Text(
+                          Text(
                             'PLAIN TEXT (Postgres search_vector)',
                             style: TextStyle(
                               fontSize: 11,
@@ -314,7 +314,7 @@ class _RichTextDocsPanelState extends State<RichTextDocsPanel> {
                           const SizedBox(height: 8),
                           Text(
                             plainText.isEmpty ? '(empty)' : plainText,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               color: AppColors.textSecondary,
                             ),
@@ -356,7 +356,7 @@ class _RichTextDocsPanelState extends State<RichTextDocsPanel> {
                         'Attachments (${widget.attachments.length})',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                           color: AppColors.textPrimary,
@@ -367,7 +367,7 @@ class _RichTextDocsPanelState extends State<RichTextDocsPanel> {
                       Text(
                         'Saved ${formatTimeHm(_lastSavedAt)}',
                         style: AppTypography.tabular(
-                          const TextStyle(
+                          TextStyle(
                             fontSize: 12,
                             color: AppColors.emerald,
                             fontWeight: FontWeight.w500,
@@ -380,7 +380,7 @@ class _RichTextDocsPanelState extends State<RichTextDocsPanel> {
                       onPressed: _pickAndUploadDocuments,
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.primary,
-                        side: const BorderSide(color: AppColors.borderStrong),
+                        side: BorderSide(color: AppColors.borderStrong),
                         padding: const EdgeInsets.symmetric(
                             horizontal: 12, vertical: 8),
                       ),
@@ -423,7 +423,7 @@ class _RichTextDocsPanelState extends State<RichTextDocsPanel> {
                                     att.fileName,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w600,
                                       color: AppColors.textPrimary,
@@ -449,7 +449,7 @@ class _RichTextDocsPanelState extends State<RichTextDocsPanel> {
                             InkWell(
                               onTap: () => widget.onRemoveAttachment(att.id),
                               borderRadius: BorderRadius.circular(5),
-                              child: const Padding(
+                              child: Padding(
                                 padding: EdgeInsets.all(2),
                                 child: Icon(Icons.close,
                                     size: 14, color: AppColors.textMuted),

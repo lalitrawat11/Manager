@@ -15,17 +15,31 @@ enum _CalFilter {
 }
 
 enum _CalEventType {
-  taskDue('TASK DUE', AppColors.alertRed, AppColors.alertRedTint),
-  taskStart('TASK START', AppColors.primary, AppColors.primarySoft),
-  projectStart('PROJECT START', AppColors.cyanBlue, AppColors.cyanBlueTint),
-  projectDue('PROJECT DUE', AppColors.punchOrange, AppColors.punchOrangeTint),
-  siteScheduled('SITE', AppColors.emerald, AppColors.emeraldTint),
-  siteVisit('VISIT', AppColors.amber, AppColors.amberTint);
+  taskDue('TASK DUE'),
+  taskStart('TASK START'),
+  projectStart('PROJECT START'),
+  projectDue('PROJECT DUE'),
+  siteScheduled('SITE'),
+  siteVisit('VISIT');
 
-  const _CalEventType(this.badge, this.fg, this.bg);
+  const _CalEventType(this.badge);
   final String badge;
-  final Color fg;
-  final Color bg;
+  Color get fg => switch (this) {
+        _CalEventType.taskDue => AppColors.alertRed,
+        _CalEventType.taskStart => AppColors.primary,
+        _CalEventType.projectStart => AppColors.cyanBlue,
+        _CalEventType.projectDue => AppColors.punchOrange,
+        _CalEventType.siteScheduled => AppColors.emerald,
+        _CalEventType.siteVisit => AppColors.amber,
+      };
+  Color get bg => switch (this) {
+        _CalEventType.taskDue => AppColors.alertRedTint,
+        _CalEventType.taskStart => AppColors.primarySoft,
+        _CalEventType.projectStart => AppColors.cyanBlueTint,
+        _CalEventType.projectDue => AppColors.punchOrangeTint,
+        _CalEventType.siteScheduled => AppColors.emeraldTint,
+        _CalEventType.siteVisit => AppColors.amberTint,
+      };
 }
 
 class _CalEvent {
@@ -270,7 +284,7 @@ class _CalendarPanelState extends State<CalendarPanel> {
                         const SizedBox(width: 6),
                         Text(
                           _monthTitle(_focusedMonth),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
                             color: AppColors.textPrimary,
@@ -346,7 +360,7 @@ class _CalendarPanelState extends State<CalendarPanel> {
                         _monthTitle(_focusedMonth),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
                           color: AppColors.textPrimary,
@@ -367,7 +381,7 @@ class _CalendarPanelState extends State<CalendarPanel> {
                                   SizedBox(
                                     width: 20,
                                     child: _filter == f
-                                        ? const Icon(Icons.check_rounded,
+                                        ? Icon(Icons.check_rounded,
                                             size: 16, color: AppColors.primary)
                                         : null,
                                   ),
@@ -458,7 +472,7 @@ class _CalendarPanelState extends State<CalendarPanel> {
                       child: Center(
                         child: Text(
                           w.toUpperCase(),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                             letterSpacing: 0.5,
@@ -553,7 +567,7 @@ class _CalendarPanelState extends State<CalendarPanel> {
                   Container(
                     width: 6,
                     height: 6,
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       color: AppColors.primary,
                       shape: BoxShape.circle,
                     ),
@@ -588,7 +602,7 @@ class _CalendarPanelState extends State<CalendarPanel> {
               if (dayEvents.length > 3)
                 Text(
                   '+${dayEvents.length - 3} more',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
                     color: AppColors.textMuted,
@@ -622,7 +636,7 @@ class _CalendarPanelState extends State<CalendarPanel> {
                     children: [
                       Text(
                         formatDateWithYear(_selectedDay),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
                           color: AppColors.textPrimary,
@@ -630,7 +644,7 @@ class _CalendarPanelState extends State<CalendarPanel> {
                       ),
                       Text(
                         '${events.length} scheduled item${events.length == 1 ? '' : 's'}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           color: AppColors.textMuted,
                         ),
@@ -643,7 +657,7 @@ class _CalendarPanelState extends State<CalendarPanel> {
           ),
           const Divider(),
           if (events.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(20),
               child: Text(
                 'Nothing scheduled on this date.',
@@ -688,7 +702,7 @@ class _CalendarPanelState extends State<CalendarPanel> {
                                   Text(
                                     e.code!,
                                     style: AppTypography.tabular(
-                                      const TextStyle(
+                                      TextStyle(
                                         fontSize: 11.5,
                                         fontWeight: FontWeight.w700,
                                         color: AppColors.primary,
@@ -703,7 +717,7 @@ class _CalendarPanelState extends State<CalendarPanel> {
                               e.title,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
                                 color: AppColors.textPrimary,
@@ -714,7 +728,7 @@ class _CalendarPanelState extends State<CalendarPanel> {
                               e.subtitle,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11.5,
                                 color: AppColors.textMuted,
                               ),

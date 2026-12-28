@@ -12,14 +12,14 @@ class AvatarStack extends StatelessWidget {
     this.maxVisible = 5,
     this.radius = 11,
     this.overlap = 7,
-    this.ringColor = AppColors.surface,
+    this.ringColor,
   });
 
   final List<TeamMember> members;
   final int maxVisible;
   final double radius;
   final double overlap;
-  final Color ringColor;
+  final Color? ringColor;
 
   @override
   Widget build(BuildContext context) {
@@ -37,6 +37,8 @@ class AvatarStack extends StatelessWidget {
     final totalItems = visible.length + (extraCount > 0 ? 1 : 0);
     final totalWidth = itemSize + (totalItems - 1) * step;
 
+    final effectiveRing = ringColor ?? AppColors.surface;
+
     return SizedBox(
       width: totalWidth,
       height: itemSize,
@@ -52,7 +54,7 @@ class AvatarStack extends StatelessWidget {
                 child: Container(
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    border: Border.all(color: ringColor, width: ringWidth),
+                    border: Border.all(color: effectiveRing, width: ringWidth),
                   ),
                   child: CircleAvatar(
                     radius: radius,
@@ -78,7 +80,7 @@ class AvatarStack extends StatelessWidget {
                 child: Container(
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    border: Border.all(color: ringColor, width: ringWidth),
+                    border: Border.all(color: effectiveRing, width: ringWidth),
                   ),
                   child: CircleAvatar(
                     radius: radius,

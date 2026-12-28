@@ -360,7 +360,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                   ),
                                   child: Text(
                                     h.project.code,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 11.5,
                                       fontWeight: FontWeight.w700,
                                       color: AppColors.primary,
@@ -378,7 +378,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                         h.project.name,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 13.5,
                                           fontWeight: FontWeight.w600,
                                           color: AppColors.textPrimary,
@@ -387,7 +387,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                       Text(
                                         '${h.done}/${h.total} tasks completed',
                                         style: AppTypography.tabular(
-                                          const TextStyle(
+                                          TextStyle(
                                             fontSize: 11.5,
                                             color: AppColors.textMuted,
                                           ),
@@ -422,7 +422,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                             pctLabel,
                                             textAlign: TextAlign.right,
                                             style: AppTypography.tabular(
-                                              const TextStyle(
+                                              TextStyle(
                                                 fontSize: 12,
                                                 fontWeight: FontWeight.w600,
                                                 color: AppColors.textSecondary,
@@ -514,7 +514,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                             const SizedBox(width: 6),
                             Text(
                               st.label,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
                                 color: AppColors.textSecondary,
@@ -526,7 +526,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                         Text(
                           '$count ($pct%)',
                           style: AppTypography.tabular(
-                            const TextStyle(
+                            TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w700,
                               color: AppColors.textPrimary,
@@ -622,9 +622,9 @@ class _ReportsPanelState extends State<ReportsPanel> {
               style: const TextStyle(fontSize: 12.5),
               decoration: InputDecoration(
                 hintText: 'Search person or role...',
-                hintStyle: const TextStyle(
+                hintStyle: TextStyle(
                     fontSize: 12, color: AppColors.textMuted),
-                prefixIcon: const Icon(Icons.search_rounded,
+                prefixIcon: Icon(Icons.search_rounded,
                     size: 16, color: AppColors.textMuted),
                 prefixIconConstraints:
                     const BoxConstraints(minWidth: 32, minHeight: 32),
@@ -632,7 +632,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                     ? IconButton(
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
-                        icon: const Icon(Icons.close_rounded,
+                        icon: Icon(Icons.close_rounded,
                             size: 15, color: AppColors.textMuted),
                         onPressed: () {
                           _workloadSearchCtrl.clear();
@@ -710,7 +710,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
               ),
               if (activeFilterCount > 0) ...[
                 const PopupMenuDivider(),
-                const PopupMenuItem(
+                PopupMenuItem(
                   value: 'clear',
                   child: Text(
                     'Clear filters',
@@ -812,7 +812,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                         backgroundColor: AppColors.primarySoft,
                                         child: Text(
                                           r.member.initials,
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             fontSize: 10.5,
                                             fontWeight: FontWeight.w700,
                                             color: AppColors.primary,
@@ -827,7 +827,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                           children: [
                                             Text(
                                               r.member.name,
-                                              style: const TextStyle(
+                                              style: TextStyle(
                                                 fontSize: 13.5,
                                                 fontWeight: FontWeight.w600,
                                                 color: AppColors.textPrimary,
@@ -835,7 +835,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                             ),
                                             Text(
                                               r.member.role,
-                                              style: const TextStyle(
+                                              style: TextStyle(
                                                 fontSize: 11.5,
                                                 color: AppColors.textMuted,
                                               ),
@@ -921,7 +921,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                     formatDurationHm(r.minutes),
                                     textAlign: TextAlign.right,
                                     style: AppTypography.tabular(
-                                      const TextStyle(
+                                      TextStyle(
                                         fontSize: 12.5,
                                         fontWeight: FontWeight.w600,
                                         color: AppColors.textSecondary,
@@ -941,7 +941,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                       backgroundColor: AppColors.primarySoft,
                                       child: Text(
                                         r.member.initials,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 10,
                                           fontWeight: FontWeight.w700,
                                           color: AppColors.primary,
@@ -981,11 +981,11 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                           fontWeight: FontWeight.w600,
                                         )),
                                     Text('Done: ${r.completed}',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                             fontSize: 12,
                                             color: AppColors.emerald)),
                                     Text('Time: ${formatDurationHm(r.minutes)}',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                             fontSize: 12,
                                             color: AppColors.textSecondary)),
                                   ],
@@ -1075,7 +1075,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                       ),
                                       child: Text(
                                         p.code,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 11.5,
                                           fontWeight: FontWeight.w700,
                                           color: AppColors.primary,
@@ -1092,7 +1092,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                             p.name,
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 13.5,
                                               fontWeight: FontWeight.w600,
                                               color: AppColors.textPrimary,
@@ -1133,7 +1133,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                       '${(progress * 100).round()}%',
                                       textAlign: TextAlign.right,
                                       style: AppTypography.tabular(
-                                        const TextStyle(
+                                        TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w600,
                                           color: AppColors.textSecondary,
@@ -1203,7 +1203,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                 formatDurationHm(totalMinutes),
                                 textAlign: TextAlign.right,
                                 style: AppTypography.tabular(
-                                  const TextStyle(
+                                  TextStyle(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w600,
                                     color: AppColors.textSecondary,
@@ -1229,7 +1229,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                 Text(
                                   '${(progress * 100).round()}%',
                                   style: AppTypography.tabular(
-                                    const TextStyle(
+                                    TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w700,
                                       color: AppColors.primary,
@@ -1285,7 +1285,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                 ),
                                 Text(
                                   'Time: ${formatDurationHm(totalMinutes)}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12,
                                     color: AppColors.textSecondary,
                                   ),
@@ -1392,7 +1392,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                 horizontal: 16, vertical: 11),
                             child: Row(
                               children: [
-                                const Icon(Icons.location_off_outlined,
+                                Icon(Icons.location_off_outlined,
                                     size: 17, color: AppColors.amber),
                                 const SizedBox(width: 10),
                                 Expanded(
@@ -1402,7 +1402,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                     children: [
                                       Text(
                                         s.site.name,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 13.5,
                                           fontWeight: FontWeight.w600,
                                           color: AppColors.textPrimary,
@@ -1412,7 +1412,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                                         '${s.site.projectCode} · ${s.site.address ?? s.site.projectName}',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 12,
                                           color: AppColors.textMuted,
                                         ),
@@ -1508,7 +1508,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                               s.site.name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w600,
                                 color: AppColors.textPrimary,
@@ -1518,7 +1518,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                               s.lastVisit != null
                                   ? '${s.site.projectCode} · Last: ${formatShortDate(s.lastVisit!)}'
                                   : '${s.site.projectCode} · No visits in period',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11.5,
                                 color: AppColors.textMuted,
                               ),
@@ -1552,7 +1552,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                           '${s.count}',
                           textAlign: TextAlign.right,
                           style: AppTypography.tabular(
-                            const TextStyle(
+                            TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
                               color: AppColors.textPrimary,
@@ -1592,7 +1592,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                       backgroundColor: AppColors.primarySoft,
                       child: Text(
                         p.member.initials,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
                           color: AppColors.primary,
@@ -1606,7 +1606,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                         children: [
                           Text(
                             p.member.name,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
                               color: AppColors.textPrimary,
@@ -1614,7 +1614,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                           ),
                           Text(
                             p.member.role,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11,
                               color: AppColors.textMuted,
                             ),
@@ -1639,7 +1639,7 @@ class _ReportsPanelState extends State<ReportsPanel> {
                         '${p.count}',
                         textAlign: TextAlign.right,
                         style: AppTypography.tabular(
-                          const TextStyle(
+                          TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w700,
                             color: AppColors.textPrimary,
@@ -1701,14 +1701,22 @@ class _PersonWorkload {
 }
 
 enum _LoadLevel {
-  overloaded('Overloaded', AppColors.alertRed, AppColors.alertRedTint),
-  balanced('Balanced', AppColors.primary, AppColors.primarySoft),
-  hasRoom('Has room', AppColors.emerald, AppColors.emeraldTint);
+  overloaded('Overloaded'),
+  balanced('Balanced'),
+  hasRoom('Has room');
 
-  const _LoadLevel(this.label, this.fg, this.bg);
+  const _LoadLevel(this.label);
   final String label;
-  final Color fg;
-  final Color bg;
+  Color get fg => switch (this) {
+        _LoadLevel.overloaded => AppColors.alertRed,
+        _LoadLevel.balanced => AppColors.primary,
+        _LoadLevel.hasRoom => AppColors.emerald,
+      };
+  Color get bg => switch (this) {
+        _LoadLevel.overloaded => AppColors.alertRedTint,
+        _LoadLevel.balanced => AppColors.primarySoft,
+        _LoadLevel.hasRoom => AppColors.emeraldTint,
+      };
 }
 
 class _StaleSite {
@@ -1778,7 +1786,7 @@ class _ReportCard extends StatelessWidget {
                     children: [
                       Text(
                         title,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w700,
                           color: AppColors.textPrimary,
@@ -1788,7 +1796,7 @@ class _ReportCard extends StatelessWidget {
                         const SizedBox(height: 2),
                         Text(
                           subtitle!,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             color: AppColors.textMuted,
                           ),
@@ -1860,7 +1868,7 @@ class _ReportKpiCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       label,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
                         color: AppColors.textSecondary,
@@ -1886,7 +1894,7 @@ class _ReportKpiCard extends StatelessWidget {
                 subtext,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11.5,
                   color: AppColors.textMuted,
                 ),
@@ -1909,7 +1917,7 @@ class _ColHead extends StatelessWidget {
     return Text(
       text,
       textAlign: align,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 11,
         fontWeight: FontWeight.w700,
         letterSpacing: 0.4,
@@ -2030,7 +2038,7 @@ class _EmptyNote extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       child: Text(
         text,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 13,
           color: AppColors.textSecondary,
         ),

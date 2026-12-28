@@ -15,63 +15,113 @@ enum OrgRole {
 }
 
 enum ProjectStatus {
-  planned('Planned', AppColors.textSecondary, AppColors.surfaceSubtle),
-  active('Active', AppColors.primary, AppColors.primarySoft),
-  onHold('On Hold', AppColors.amber, AppColors.amberTint),
-  completed('Completed', AppColors.emerald, AppColors.emeraldTint);
+  planned('Planned'),
+  active('Active'),
+  onHold('On Hold'),
+  completed('Completed'),
+  cancelled('Cancelled');
 
-  const ProjectStatus(this.label, this.fgColor, this.bgColor);
+  const ProjectStatus(this.label);
   final String label;
-  final Color fgColor;
-  final Color bgColor;
+  Color get fgColor => switch (this) {
+        ProjectStatus.planned => AppColors.textSecondary,
+        ProjectStatus.active => AppColors.primary,
+        ProjectStatus.onHold => AppColors.amber,
+        ProjectStatus.completed => AppColors.emerald,
+        ProjectStatus.cancelled => AppColors.alertRed,
+      };
+  Color get bgColor => switch (this) {
+        ProjectStatus.planned => AppColors.surfaceSubtle,
+        ProjectStatus.active => AppColors.primarySoft,
+        ProjectStatus.onHold => AppColors.amberTint,
+        ProjectStatus.completed => AppColors.emeraldTint,
+        ProjectStatus.cancelled => AppColors.alertRedTint,
+      };
 }
 
 enum SiteStatus {
-  active('Active', AppColors.emerald, AppColors.emeraldTint),
-  onHold('On Hold', AppColors.amber, AppColors.amberTint),
-  completed('Completed', AppColors.primary, AppColors.primarySoft);
+  active('Active'),
+  onHold('On Hold'),
+  completed('Completed');
 
-  const SiteStatus(this.label, this.fgColor, this.bgColor);
+  const SiteStatus(this.label);
   final String label;
-  final Color fgColor;
-  final Color bgColor;
+  Color get fgColor => switch (this) {
+        SiteStatus.active => AppColors.emerald,
+        SiteStatus.onHold => AppColors.amber,
+        SiteStatus.completed => AppColors.primary,
+      };
+  Color get bgColor => switch (this) {
+        SiteStatus.active => AppColors.emeraldTint,
+        SiteStatus.onHold => AppColors.amberTint,
+        SiteStatus.completed => AppColors.primarySoft,
+      };
 }
 
 enum TaskStatus {
-  todo('Todo', AppColors.textSecondary, AppColors.surfaceSubtle),
-  inProgress('In Progress', AppColors.amber, AppColors.amberTint),
-  blocked('Blocked', AppColors.alertRed, AppColors.alertRedTint),
-  inReview('In Review', AppColors.cyanBlue, AppColors.cyanBlueTint),
-  done('Done', AppColors.emerald, AppColors.emeraldTint);
+  todo('Todo'),
+  inProgress('In Progress'),
+  blocked('Blocked'),
+  inReview('In Review'),
+  done('Done');
 
-  const TaskStatus(this.label, this.fgColor, this.bgColor);
+  const TaskStatus(this.label);
   final String label;
-  final Color fgColor;
-  final Color bgColor;
+  Color get fgColor => switch (this) {
+        TaskStatus.todo => AppColors.textSecondary,
+        TaskStatus.inProgress => AppColors.amber,
+        TaskStatus.blocked => AppColors.alertRed,
+        TaskStatus.inReview => AppColors.cyanBlue,
+        TaskStatus.done => AppColors.emerald,
+      };
+  Color get bgColor => switch (this) {
+        TaskStatus.todo => AppColors.surfaceSubtle,
+        TaskStatus.inProgress => AppColors.amberTint,
+        TaskStatus.blocked => AppColors.alertRedTint,
+        TaskStatus.inReview => AppColors.cyanBlueTint,
+        TaskStatus.done => AppColors.emeraldTint,
+      };
 }
 
 enum TaskPriority {
-  low('Low', AppColors.textSecondary),
-  medium('Medium', AppColors.primary),
-  high('High', AppColors.punchOrange),
-  urgent('Urgent', AppColors.alertRed);
+  low('Low'),
+  medium('Medium'),
+  high('High'),
+  urgent('Urgent');
 
-  const TaskPriority(this.label, this.color);
+  const TaskPriority(this.label);
   final String label;
-  final Color color;
+  Color get color => switch (this) {
+        TaskPriority.low => AppColors.textSecondary,
+        TaskPriority.medium => AppColors.primary,
+        TaskPriority.high => AppColors.punchOrange,
+        TaskPriority.urgent => AppColors.alertRed,
+      };
 }
 
 enum AttendanceStatus {
-  present('Present', AppColors.emerald, AppColors.emeraldTint),
-  late('Late', AppColors.amber, AppColors.amberTint),
-  halfDay('Half Day', AppColors.punchOrange, AppColors.punchOrangeTint),
-  incomplete('Open Session', AppColors.cyanBlue, AppColors.cyanBlueTint),
-  absent('Absent', AppColors.alertRed, AppColors.alertRedTint);
+  present('Present'),
+  late('Late'),
+  halfDay('Half Day'),
+  incomplete('Open Session'),
+  absent('Absent');
 
-  const AttendanceStatus(this.label, this.fgColor, this.bgColor);
+  const AttendanceStatus(this.label);
   final String label;
-  final Color fgColor;
-  final Color bgColor;
+  Color get fgColor => switch (this) {
+        AttendanceStatus.present => AppColors.emerald,
+        AttendanceStatus.late => AppColors.amber,
+        AttendanceStatus.halfDay => AppColors.punchOrange,
+        AttendanceStatus.incomplete => AppColors.cyanBlue,
+        AttendanceStatus.absent => AppColors.alertRed,
+      };
+  Color get bgColor => switch (this) {
+        AttendanceStatus.present => AppColors.emeraldTint,
+        AttendanceStatus.late => AppColors.amberTint,
+        AttendanceStatus.halfDay => AppColors.punchOrangeTint,
+        AttendanceStatus.incomplete => AppColors.cyanBlueTint,
+        AttendanceStatus.absent => AppColors.alertRedTint,
+      };
 }
 
 enum UploadState {
@@ -160,6 +210,7 @@ class ProjectItem {
     required this.status,
     required this.owner,
     required this.createdAt,
+    this.startDate,
     this.dueDate,
     List<TeamMember>? members,
   }) : members = members ?? [];
@@ -171,6 +222,7 @@ class ProjectItem {
   ProjectStatus status;
   final TeamMember owner;
   final DateTime createdAt;
+  final DateTime? startDate;
   final DateTime? dueDate;
   final List<TeamMember> members;
 }

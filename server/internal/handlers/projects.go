@@ -93,13 +93,14 @@ func (h *ProjectHandler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 type createProjectRequest struct {
-	ProjectCode   string   `json:"project_code"`
-	ProjectName   string   `json:"project_name"`
-	Description   *string  `json:"description"`
-	StartDate     *string  `json:"start_date"`
-	EndDate       *string  `json:"end_date"`
-	ProjectStatus string   `json:"project_status"`
-	MemberIDs     []string `json:"member_ids"`
+	ProjectCode   string            `json:"project_code"`
+	ProjectName   string            `json:"project_name"`
+	Description   *string           `json:"description"`
+	StartDate     *string           `json:"start_date"`
+	EndDate       *string           `json:"end_date"`
+	ProjectStatus string            `json:"project_status"`
+	MemberIDs     []string          `json:"member_ids"`
+	MemberRoles   map[string]string `json:"member_roles"`
 }
 
 func (h *ProjectHandler) Create(w http.ResponseWriter, r *http.Request) {
@@ -143,11 +144,12 @@ func (h *ProjectHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	for _, eid := range req.MemberIDs {
+		role := strings.TrimSpace(req.MemberRoles[eid])
 		_, err := tx.Exec(r.Context(), `
-			INSERT INTO wms.project_members (project_id, employee_id)
-			VALUES ($1::uuid, $2::uuid)
+			INSERT INTO wms.project_members (project_id, employee_id, project_role)
+			VALUES ($1::uuid, $2::uuid, NULLIF($3::text, ''))
 			ON CONFLICT DO NOTHING
-		`, p.ProjectID, eid)
+		`, p.ProjectID, eid, role)
 		if err != nil {
 			WriteError(w, http.StatusBadRequest, "invalid member_id: "+eid)
 			return
@@ -198,6 +200,47 @@ func (h *ProjectHandler) ToggleMember(w http.ResponseWriter, r *http.Request) {
 	}
 
 	WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (h *ProjectHandler) Patch(w http.ResponseWriter, r *http.Request) {
+	claims, _ := middleware.GetClaims(r.Context())
+	projectID := chi.URLParam(r, "projectId")
+
+	var req struct {
+		ProjectName   *string `json:"project_name"`
+		Description   *string `json:"description"`
+		StartDate     *string `json:"start_date"`
+		EndDate       *string `json:"end_date"`
+		ProjectStatus *string `json:"project_status"`
+	}
+	if err := DecodeJSON(r, &req); err != nil {
+		WriteError(w, http.StatusBadRequest, "invalid JSON payload")
+		return
+	}
+
+	var p models.Project
+	err := h.DB.QueryRow(r.Context(), `
+		UPDATE wms.projects
+		SET project_name   = COALESCE(NULLIF(trim($2::text), ''), project_name),
+		    description    = COALESCE($3, description),
+		    start_date     = CASE WHEN $4::text IS NULL THEN start_date ELSE NULLIF($4::text, '')::date END,
+		    end_date       = CASE WHEN $5::text IS NULL THEN end_date ELSE NULLIF($5::text, '')::date END,
+		    project_status = COALESCE(NULLIF(trim($6::text), ''), project_status),
+		    updated_at     = now()
+		WHERE project_id = $1::uuid
+		RETURNING project_id::text, project_code, project_name, description,
+		          start_date::text, end_date::text, project_status, created_by::text, created_at, updated_at
+	`, projectID, req.ProjectName, req.Description, req.StartDate, req.EndDate, req.ProjectStatus).Scan(
+		&p.ProjectID, &p.ProjectCode, &p.ProjectName, &p.Description,
+		&p.StartDate, &p.EndDate, &p.ProjectStatus, &p.CreatedBy, &p.CreatedAt, &p.UpdatedAt,
+	)
+	if err != nil {
+		WriteError(w, http.StatusBadRequest, "failed to update project: "+err.Error())
+		return
+	}
+
+	LogAudit(r.Context(), h.DB, claims.UserID, "project.update", "project", p.ProjectID, nil, req)
+	WriteJSON(w, http.StatusOK, p)
 }
 
 func deref(s *string) string {

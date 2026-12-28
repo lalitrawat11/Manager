@@ -38,3 +38,5 @@ bool openBytesInBrowser(Uint8List bytes, String fileName, String mimeType) {
   });
   return true;
 }
+
+String? saveBytesToLocalFile(Uint8List bytes, String fileName) => null;

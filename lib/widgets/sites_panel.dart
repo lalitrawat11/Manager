@@ -59,7 +59,7 @@ Future<void> showCreateSiteDialog({
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'REQUIRED',
                   style: TextStyle(
                     fontSize: 11,
@@ -151,7 +151,7 @@ Future<void> showCreateSiteDialog({
                   ],
                 ),
                 const SizedBox(height: 18),
-                const Text(
+                Text(
                   'OPTIONAL DETAILS',
                   style: TextStyle(
                     fontSize: 11,
@@ -291,7 +291,7 @@ Future<void> showCreateSiteDialog({
                   ],
                 ),
                 const SizedBox(height: 12),
-                const Text(
+                Text(
                   'Assign People to Site (Anyone in org)',
                   style: TextStyle(
                     fontSize: 12,
@@ -481,7 +481,7 @@ class _SitesListViewState extends State<SitesListView> {
                       decoration: InputDecoration(
                         isDense: true,
                         hintText: 'Search site, address, client...',
-                        hintStyle: const TextStyle(
+                        hintStyle: TextStyle(
                             fontSize: 12.5, color: AppColors.textMuted),
                         prefixIcon: const Icon(Icons.search_rounded, size: 17),
                         prefixIconConstraints:
@@ -520,7 +520,7 @@ class _SitesListViewState extends State<SitesListView> {
                               borderRadius: BorderRadius.circular(5),
                               border: Border.all(color: AppColors.border),
                             ),
-                            child: const Icon(Icons.search_rounded,
+                            child: Icon(Icons.search_rounded,
                                 size: 18, color: AppColors.textPrimary),
                           ),
                         ),
@@ -614,7 +614,7 @@ class _SitesListViewState extends State<SitesListView> {
                           tagLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w500,
                             color: AppColors.textSecondary,
@@ -626,7 +626,7 @@ class _SitesListViewState extends State<SitesListView> {
                         InkWell(
                           onTap: () => setState(() => _projectFilter = 'ALL'),
                           borderRadius: BorderRadius.circular(5),
-                          child: const Icon(
+                          child: Icon(
                             Icons.close_rounded,
                             size: 13,
                             color: AppColors.textMuted,
@@ -692,7 +692,7 @@ class _SitesListViewState extends State<SitesListView> {
               Text(
                 '${filtered.length} sites',
                 style: AppTypography.tabular(
-                  const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+                  TextStyle(fontSize: 12.5, color: AppColors.textMuted),
                 ),
               ),
               if (canManage)
@@ -710,7 +710,7 @@ class _SitesListViewState extends State<SitesListView> {
         const SizedBox(height: 16),
         Expanded(
           child: filtered.isEmpty
-              ? const Center(
+              ? Center(
                   child: Text(
                     'No project sites found.',
                     style: TextStyle(color: AppColors.textSecondary),
@@ -803,7 +803,7 @@ class _SiteCard extends StatelessWidget {
                           color: AppColors.primarySoft,
                           borderRadius: BorderRadius.circular(5),
                         ),
-                        child: const Icon(Icons.location_on_outlined,
+                        child: Icon(Icons.location_on_outlined,
                             color: AppColors.primary, size: 17),
                       ),
                       const SizedBox(width: 8),
@@ -816,7 +816,7 @@ class _SiteCard extends StatelessWidget {
                         ),
                         child: Text(
                           site.projectCode,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
                             color: AppColors.primary,
@@ -847,7 +847,7 @@ class _SiteCard extends StatelessWidget {
                     site.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 15.5,
                       fontWeight: FontWeight.w700,
                       color: AppColors.textPrimary,
@@ -856,7 +856,7 @@ class _SiteCard extends StatelessWidget {
                   const SizedBox(height: 6),
                   Row(
                     children: [
-                      const Icon(Icons.schedule_outlined,
+                      Icon(Icons.schedule_outlined,
                           size: 13.5, color: AppColors.textMuted),
                       const SizedBox(width: 5),
                       Expanded(
@@ -865,7 +865,7 @@ class _SiteCard extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.tabular(
-                            const TextStyle(
+                            TextStyle(
                               fontSize: 12,
                               color: AppColors.textSecondary,
                             ),
@@ -878,7 +878,7 @@ class _SiteCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Row(
                       children: [
-                        const Icon(Icons.place_outlined,
+                        Icon(Icons.place_outlined,
                             size: 13.5, color: AppColors.textMuted),
                         const SizedBox(width: 5),
                         Expanded(
@@ -886,7 +886,7 @@ class _SiteCard extends StatelessWidget {
                             locationText,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               color: AppColors.textMuted,
                               height: 1.35,
@@ -905,13 +905,13 @@ class _SiteCard extends StatelessWidget {
                   const SizedBox(height: 10),
                   Row(
                     children: [
-                      const Icon(Icons.check_box_outlined,
+                      Icon(Icons.check_box_outlined,
                           size: 14, color: AppColors.primary),
                       const SizedBox(width: 4),
                       Text(
                         '$tasksCount tasks',
                         style: AppTypography.tabular(
-                          const TextStyle(
+                          TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                             color: AppColors.primary,
@@ -919,13 +919,13 @@ class _SiteCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 12),
-                      const Icon(Icons.history_outlined,
+                      Icon(Icons.history_outlined,
                           size: 14, color: AppColors.textMuted),
                       const SizedBox(width: 4),
                       Text(
                         '${site.visits.length} visits',
                         style: AppTypography.tabular(
-                          const TextStyle(
+                          TextStyle(
                             fontSize: 12,
                             color: AppColors.textSecondary,
                           ),
@@ -969,6 +969,7 @@ class SiteDetailPage extends StatefulWidget {
     required this.onToggleSiteMember,
     required this.onAddVisit,
     required this.onCreateSiteTask,
+    this.onUpdateSite,
     this.backLabel = 'Sites',
   });
 
@@ -991,6 +992,16 @@ class SiteDetailPage extends StatefulWidget {
     required String assignee,
     required TaskPriority priority,
   }) onCreateSiteTask;
+  final Future<void> Function({
+    required String name,
+    String? address,
+    String? city,
+    String? state,
+    String? clientName,
+    String? contactInfo,
+    required SiteStatus status,
+    required DateTime scheduledAt,
+  })? onUpdateSite;
   final String backLabel;
 
   @override
@@ -1086,7 +1097,7 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Text(
+                  Text(
                     'Who Visited',
                     style: TextStyle(
                       fontSize: 12,
@@ -1266,33 +1277,47 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
                     icon: const Icon(Icons.arrow_back_rounded, size: 17),
                     label: Text(widget.backLabel),
                   ),
-                  const Text(' / ',
+                  Text(' / ',
                       style: TextStyle(color: AppColors.textMuted)),
                   InkWell(
                     onTap: widget.onOpenProject,
                     child: Text(
                       site.projectCode,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
                         color: AppColors.primary,
                       ),
                     ),
                   ),
-                  const Text(' / ',
+                  Text(' / ',
                       style: TextStyle(color: AppColors.textMuted)),
                   Expanded(
                     child: Text(
                       site.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
                         color: AppColors.textPrimary,
                       ),
                     ),
                   ),
+                  if (canManage && widget.onUpdateSite != null) ...[
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      onPressed: () => _showEditSiteDialog(site),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      icon: const Icon(Icons.edit_outlined, size: 14),
+                      label: const Text('Edit', style: TextStyle(fontSize: 12)),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -1348,6 +1373,154 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
     );
   }
 
+  Future<void> _showEditSiteDialog(ProjectSite site) async {
+    final nameCtrl = TextEditingController(text: site.name);
+    final addrCtrl = TextEditingController(text: site.address ?? '');
+    final cityCtrl = TextEditingController(text: site.city ?? '');
+    final stateCtrl = TextEditingController(text: site.state ?? '');
+    final clientCtrl = TextEditingController(text: site.clientName ?? '');
+    final contactCtrl = TextEditingController(text: site.contactInfo ?? '');
+    var status = site.status;
+    var scheduledAt = site.scheduledAt;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+          title: const Text('Edit Site'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: nameCtrl,
+                    decoration:
+                        const InputDecoration(labelText: 'Site Name *'),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<SiteStatus>(
+                    initialValue: status,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Status'),
+                    items: SiteStatus.values
+                        .map((s) =>
+                            DropdownMenuItem(value: s, child: Text(s.label)))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setDialogState(() => status = v);
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: addrCtrl,
+                    decoration: const InputDecoration(labelText: 'Address'),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: cityCtrl,
+                          decoration: const InputDecoration(labelText: 'City'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: stateCtrl,
+                          decoration: const InputDecoration(labelText: 'State'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: clientCtrl,
+                          decoration:
+                              const InputDecoration(labelText: 'Client Name'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: contactCtrl,
+                          decoration:
+                              const InputDecoration(labelText: 'Contact'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final d = await showDatePicker(
+                        context: ctx,
+                        initialDate: scheduledAt,
+                        firstDate: DateTime(2020),
+                        lastDate: DateTime(2035),
+                      );
+                      if (d != null) {
+                        setDialogState(() => scheduledAt = DateTime(
+                              d.year,
+                              d.month,
+                              d.day,
+                              scheduledAt.hour,
+                              scheduledAt.minute,
+                            ));
+                      }
+                    },
+                    icon: const Icon(Icons.event_outlined, size: 15),
+                    label: Text(
+                        'Scheduled: ${formatDateWithYear(scheduledAt)}'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (nameCtrl.text.trim().isEmpty) return;
+                Navigator.of(ctx).pop(true);
+              },
+              child: const Text('Save Changes'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (ok == true) {
+      await widget.onUpdateSite?.call(
+        name: nameCtrl.text.trim(),
+        address: addrCtrl.text.trim(),
+        city: cityCtrl.text.trim(),
+        state: stateCtrl.text.trim(),
+        clientName: clientCtrl.text.trim(),
+        contactInfo: contactCtrl.text.trim(),
+        status: status,
+        scheduledAt: scheduledAt,
+      );
+    }
+    nameCtrl.dispose();
+    addrCtrl.dispose();
+    cityCtrl.dispose();
+    stateCtrl.dispose();
+    clientCtrl.dispose();
+    contactCtrl.dispose();
+  }
+
   Widget _buildMainColumn(ProjectSite site) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1370,7 +1543,7 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
                     Expanded(
                       child: Text(
                         'Site Tasks Only (${widget.siteTasks.length})',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
                           color: AppColors.textPrimary,
@@ -1387,7 +1560,7 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
               ),
               const Divider(),
               if (widget.siteTasks.isEmpty)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.all(20),
                   child: Text(
                     'No tasks assigned to this site yet.',
@@ -1411,7 +1584,7 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
                                 child: Text(
                                   task.code,
                                   style: AppTypography.tabular(
-                                    const TextStyle(
+                                    TextStyle(
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w600,
                                       color: AppColors.primary,
@@ -1424,7 +1597,7 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
                                   task.title,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w500,
                                     color: AppColors.textPrimary,
@@ -1477,7 +1650,7 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
                     Expanded(
                       child: Text(
                         'Site Visits (${site.visits.length})',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
                           color: AppColors.textPrimary,
@@ -1494,7 +1667,7 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
               ),
               const Divider(),
               if (site.visits.isEmpty)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.all(20),
                   child: Text(
                     'No site visits recorded yet. Click "Log Visit" to record one.',
@@ -1512,13 +1685,13 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
                           children: [
                             Row(
                               children: [
-                                const Icon(Icons.event_available_outlined,
+                                Icon(Icons.event_available_outlined,
                                     size: 16, color: AppColors.primary),
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
                                     visit.purpose,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 13.5,
                                       fontWeight: FontWeight.w700,
                                       color: AppColors.textPrimary,
@@ -1528,7 +1701,7 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
                                 Text(
                                   formatFullDateTime(visit.visitedAt),
                                   style: AppTypography.tabular(
-                                    const TextStyle(
+                                    TextStyle(
                                       fontSize: 12,
                                       color: AppColors.textMuted,
                                     ),
@@ -1540,7 +1713,7 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
                               const SizedBox(height: 6),
                               Text(
                                 visit.notes!,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 13,
                                   color: AppColors.textSecondary,
                                   height: 1.4,
@@ -1562,7 +1735,7 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
                                       ),
                                       child: Text(
                                         v.name,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 11.5,
                                           fontWeight: FontWeight.w600,
                                           color: AppColors.primary,
@@ -1590,7 +1763,7 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'SITE DETAILS',
           style: TextStyle(
             fontSize: 11,
@@ -1602,7 +1775,7 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
         const SizedBox(height: 12),
         Text(
           site.name,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 17,
             fontWeight: FontWeight.w700,
             color: AppColors.textPrimary,
@@ -1655,7 +1828,7 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
             Expanded(
               child: Text(
                 'ASSIGNED PEOPLE (${site.assignedPeople.length})',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
                   color: AppColors.textMuted,
@@ -1694,7 +1867,7 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
                     ),
                   );
                 }).toList(),
-                child: const Padding(
+                child: Padding(
                   padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -1718,7 +1891,7 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
         ),
         const SizedBox(height: 10),
         if (site.assignedPeople.isEmpty)
-          const Text(
+          Text(
             'No people assigned yet.',
             style: TextStyle(fontSize: 13, color: AppColors.textMuted),
           )
@@ -1733,7 +1906,7 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
                     backgroundColor: AppColors.primarySoft,
                     child: Text(
                       m.initials,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w700,
                         color: AppColors.primary,
@@ -1747,7 +1920,7 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
                       children: [
                         Text(
                           m.name,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
                             color: AppColors.textPrimary,
@@ -1755,7 +1928,7 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
                         ),
                         Text(
                           '${m.role} · ${m.orgRole.label}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11.5,
                             color: AppColors.textMuted,
                           ),
@@ -1801,7 +1974,7 @@ class _SiteInfoRow extends StatelessWidget {
             width: 84,
             child: Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12.5,
                 color: AppColors.textSecondary,
               ),

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/work_models.dart';
 import '../theme/app_theme.dart';
 import 'avatar_stack.dart';
+import 'create_task_modal.dart';
 import 'tasks_kanban_board.dart';
 import 'timeline_panel.dart';
 
@@ -61,6 +62,7 @@ class TasksTablePanel extends StatefulWidget {
   final ValueChanged<ProjectItem>? onSelectProject;
   final void Function({
     required String title,
+    String? description,
     required String projectCode,
     required String assignee,
     required TaskPriority priority,
@@ -186,7 +188,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
           return AlertDialog(
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
-            title: const Row(
+            title: Row(
               children: [
                 Icon(Icons.tune_rounded, size: 19, color: AppColors.primary),
                 SizedBox(width: 8),
@@ -239,7 +241,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                         updateOpts(_displayOptions.copyWith(showEmptyColumns: v)),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     'Card properties',
                     style: TextStyle(
                       fontSize: 12,
@@ -299,280 +301,18 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
 
   Future<void> _showNewTaskDialog(
       {TaskStatus initialStatus = TaskStatus.todo}) async {
-    if (widget.projects.isEmpty) return;
-    final titleCtrl = TextEditingController();
-    final assigneeSearchCtrl = TextEditingController();
-    var project = widget.lockedProjectCode ?? widget.projects.first.code;
-    String? selectedSiteId;
-    String? selectedParentTaskId;
-    DateTime? startDate;
-    DateTime? dueDate = DateTime.now().add(const Duration(days: 3));
-    TeamMember? selectedAssignee;
-    var assigneeExpanded = false;
-    var priority = TaskPriority.medium;
-    var status = initialStatus;
-
-    final created = await showDialog<bool>(
+    await showCreateTaskModal(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final projectSites =
-              widget.sites.where((s) => s.projectCode == project).toList();
-          if (selectedSiteId != null &&
-              !projectSites.any((s) => s.id == selectedSiteId)) {
-            selectedSiteId = null;
-          }
-
-          return AlertDialog(
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
-            title: const Text('Create Ticket'),
-            content: SizedBox(
-              width: 440,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                  TextField(
-                    controller: titleCtrl,
-                    autofocus: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Title',
-                      hintText: 'e.g. Inspect gateway panel wiring',
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: DropdownButtonFormField<String>(
-                          initialValue: project,
-                          isExpanded: true,
-                          decoration:
-                              const InputDecoration(labelText: 'Project'),
-                          items: widget.projects
-                              .map((p) => DropdownMenuItem(
-                                    value: p.code,
-                                    child: Text(p.code),
-                                  ))
-                              .toList(),
-                          onChanged: widget.lockedProjectCode != null
-                              ? null
-                              : (v) {
-                                  if (v != null) {
-                                    setDialogState(() {
-                                      project = v;
-                                      selectedSiteId = null;
-                                    });
-                                  }
-                                },
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: DropdownButtonFormField<TaskStatus>(
-                          initialValue: status,
-                          isExpanded: true,
-                          decoration:
-                              const InputDecoration(labelText: 'Status'),
-                          items: TaskStatus.values
-                              .map((s) => DropdownMenuItem(
-                                  value: s, child: Text(s.label)))
-                              .toList(),
-                          onChanged: (v) {
-                            if (v != null) setDialogState(() => status = v);
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  DropdownButtonFormField<String?>(
-                    initialValue: selectedSiteId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Site (Optional — leave In-house if office)',
-                    ),
-                    items: [
-                      const DropdownMenuItem<String?>(
-                        value: null,
-                        child: Text('In-house (No site)'),
-                      ),
-                      ...projectSites.map(
-                        (s) => DropdownMenuItem<String?>(
-                          value: s.id,
-                          child: Text(s.name, overflow: TextOverflow.ellipsis),
-                        ),
-                      ),
-                    ],
-                    onChanged: (v) => setDialogState(() => selectedSiteId = v),
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: DropdownButtonFormField<TaskPriority>(
-                          initialValue: priority,
-                          isExpanded: true,
-                          decoration:
-                              const InputDecoration(labelText: 'Priority'),
-                          items: TaskPriority.values
-                              .map((p) => DropdownMenuItem(
-                                  value: p, child: Text(p.label)))
-                              .toList(),
-                          onChanged: (v) {
-                            if (v != null) setDialogState(() => priority = v);
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: DropdownButtonFormField<String?>(
-                          initialValue: selectedParentTaskId,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Parent Task (Optional)',
-                          ),
-                          items: [
-                            const DropdownMenuItem<String?>(
-                              value: null,
-                              child: Text('None'),
-                            ),
-                            ...widget.tasks
-                                .where((t) => t.projectCode == project)
-                                .take(30)
-                                .map(
-                                  (t) => DropdownMenuItem<String?>(
-                                    value: t.id,
-                                    child: Text(
-                                      '${t.code} · ${t.title}',
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                ),
-                          ],
-                          onChanged: (v) =>
-                              setDialogState(() => selectedParentTaskId = v),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () async {
-                            final d = await showDatePicker(
-                              context: ctx,
-                              initialDate: startDate ?? DateTime.now(),
-                              firstDate: DateTime(2020),
-                              lastDate: DateTime(2035),
-                            );
-                            if (d != null) setDialogState(() => startDate = d);
-                          },
-                          icon: const Icon(Icons.calendar_today_outlined,
-                              size: 15),
-                          label: Text(
-                            startDate == null
-                                ? 'Start Date'
-                                : formatDateWithYear(startDate!),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () async {
-                            final d = await showDatePicker(
-                              context: ctx,
-                              initialDate: dueDate ?? DateTime.now(),
-                              firstDate: startDate ?? DateTime(2020),
-                              lastDate: DateTime(2035),
-                            );
-                            if (d != null) setDialogState(() => dueDate = d);
-                          },
-                          icon: const Icon(Icons.event_outlined, size: 15),
-                          label: Text(
-                            dueDate == null
-                                ? 'Due Date (ETA)'
-                                : formatDateWithYear(dueDate!),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  const Text(
-                    'Assignee',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  _AssigneeSearchDropdown(
-                    members: kWorkspaceMembers,
-                    selected: selectedAssignee,
-                    searchController: assigneeSearchCtrl,
-                    isExpanded: assigneeExpanded,
-                    onToggleExpand: () => setDialogState(
-                        () => assigneeExpanded = !assigneeExpanded),
-                    onSearchChanged: () => setDialogState(() {}),
-                    onSelectMember: (member) {
-                      setDialogState(() {
-                        if (selectedAssignee == member) {
-                          selectedAssignee = null;
-                        } else {
-                          selectedAssignee = member;
-                          assigneeSearchCtrl.clear();
-                          assigneeExpanded = false;
-                        }
-                      });
-                    },
-                  ),
-                  ],
-                ),
-              ),
-            ),
-            actions: [
-              OutlinedButton(
-                onPressed: () => Navigator.of(ctx).pop(false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () {
-                  if (titleCtrl.text.trim().isEmpty) return;
-                  Navigator.of(ctx).pop(true);
-                },
-                child: const Text('Create'),
-              ),
-            ],
-          );
-        },
-      ),
+      projects: widget.projects,
+      sites: widget.sites,
+      existingTasks: widget.tasks,
+      currentUser: kWorkspaceMembers.first,
+      initialProjectCode:
+          _projectFilter != 'ALL' ? _projectFilter : null,
+      lockedProjectCode: widget.lockedProjectCode,
+      initialStatus: initialStatus,
+      onCreateTask: widget.onCreateTask,
     );
-
-    if (created == true && titleCtrl.text.trim().isNotEmpty) {
-      widget.onCreateTask(
-        title: titleCtrl.text.trim(),
-        projectCode: project,
-        assignee: selectedAssignee?.name ??
-            (kWorkspaceMembers.isNotEmpty
-                ? kWorkspaceMembers.first.name
-                : 'Unassigned'),
-        priority: priority,
-        status: status,
-        siteId: selectedSiteId,
-        parentTaskId: selectedParentTaskId,
-        startDate: startDate,
-        dueDate: dueDate,
-      );
-    }
-    titleCtrl.dispose();
-    assigneeSearchCtrl.dispose();
   }
 
   @override
@@ -621,7 +361,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                           decoration: InputDecoration(
                             isDense: true,
                             hintText: 'Filter tickets, keys, people...',
-                            hintStyle: const TextStyle(
+                            hintStyle: TextStyle(
                                 fontSize: 12.5, color: AppColors.textMuted),
                             prefixIcon:
                                 const Icon(Icons.filter_list_rounded, size: 17),
@@ -754,7 +494,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                         label: Text('Status: ${widget.statusFilter!.label}'),
                         onDeleted: () => widget.onStatusFilterChanged(null),
                         backgroundColor: AppColors.primarySoft,
-                        labelStyle: const TextStyle(
+                        labelStyle: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: AppColors.primary,
@@ -766,7 +506,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                         onDeleted: () =>
                             widget.onOverdueOnlyChanged?.call(false),
                         backgroundColor: AppColors.alertRedTint,
-                        labelStyle: const TextStyle(
+                        labelStyle: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: AppColors.alertRed,
@@ -777,7 +517,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                         label: const Text('Open tasks'),
                         onDeleted: () => widget.onOpenOnlyChanged?.call(false),
                         backgroundColor: AppColors.primarySoft,
-                        labelStyle: const TextStyle(
+                        labelStyle: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: AppColors.primary,
@@ -789,7 +529,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                         onDeleted: () =>
                             widget.onAssigneeFilterChanged?.call(null),
                         backgroundColor: AppColors.primarySoft,
-                        labelStyle: const TextStyle(
+                        labelStyle: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: AppColors.primary,
@@ -862,7 +602,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                 label: Text('Status: ${widget.statusFilter!.label}'),
                 onDeleted: () => widget.onStatusFilterChanged(null),
                 backgroundColor: AppColors.primarySoft,
-                labelStyle: const TextStyle(
+                labelStyle: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: AppColors.primary,
@@ -873,7 +613,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                 label: const Text('Overdue only'),
                 onDeleted: () => widget.onOverdueOnlyChanged?.call(false),
                 backgroundColor: AppColors.alertRedTint,
-                labelStyle: const TextStyle(
+                labelStyle: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: AppColors.alertRed,
@@ -884,7 +624,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                 label: const Text('Open tasks'),
                 onDeleted: () => widget.onOpenOnlyChanged?.call(false),
                 backgroundColor: AppColors.primarySoft,
-                labelStyle: const TextStyle(
+                labelStyle: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: AppColors.primary,
@@ -895,7 +635,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                 label: Text('Person: ${widget.assigneeFilter}'),
                 onDeleted: () => widget.onAssigneeFilterChanged?.call(null),
                 backgroundColor: AppColors.primarySoft,
-                labelStyle: const TextStyle(
+                labelStyle: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: AppColors.primary,
@@ -925,7 +665,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
         ] else ...[
           // Desktop: Underline Board | List | Timeline tabs below filter bar
           Container(
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               border: Border(bottom: BorderSide(color: AppColors.border)),
             ),
             child: Row(
@@ -1008,7 +748,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
   Widget _buildMobileStageTabs(List<WorkTask> rows) {
     final stages = _mobileStagesFor(rows);
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: AppColors.border)),
       ),
       child: SingleChildScrollView(
@@ -1043,7 +783,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
             child: Text(
               'No tasks in ${_stageTabLabel(_mobileStage)}',
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 13,
                 color: AppColors.textMuted,
               ),
@@ -1062,7 +802,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
               borderRadius: BorderRadius.circular(5),
               border: Border.all(color: AppColors.border),
             ),
-            child: const Row(
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(Icons.add_rounded, size: 17, color: AppColors.textSecondary),
@@ -1118,7 +858,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                 children: [
                   Text(
                     task.code,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                       color: AppColors.textMuted,
@@ -1147,7 +887,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                   Expanded(
                     child: Text(
                       task.title,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                         color: AppColors.textPrimary,
@@ -1190,7 +930,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                       ),
                       child: Text(
                         task.projectCode,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                           color: AppColors.primary,
@@ -1209,7 +949,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.location_on_outlined,
+                          Icon(Icons.location_on_outlined,
                               size: 11, color: AppColors.emerald),
                           const SizedBox(width: 3),
                           Flexible(
@@ -1217,7 +957,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                               task.siteName!,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
                                 color: AppColors.emerald,
@@ -1297,7 +1037,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                             onTap: () => _toggleSort(TaskSortColumn.title),
                           ),
                         ),
-                        const SizedBox(
+                        SizedBox(
                           width: 78,
                           child: Text(
                             'PROJECT',
@@ -1309,7 +1049,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                             ),
                           ),
                         ),
-                        const SizedBox(
+                        SizedBox(
                           width: 132,
                           child: Text(
                             'SITE',
@@ -1321,7 +1061,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                             ),
                           ),
                         ),
-                        const SizedBox(
+                        SizedBox(
                           width: 86,
                           child: Text(
                             'PRIORITY',
@@ -1351,7 +1091,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                             onTap: () => _toggleSort(TaskSortColumn.assignee),
                           ),
                         ),
-                        const SizedBox(
+                        SizedBox(
                           width: 118,
                           child: Text(
                             'ASSIGNER',
@@ -1363,7 +1103,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                             ),
                           ),
                         ),
-                        const SizedBox(
+                        SizedBox(
                           width: 82,
                           child: Text(
                             'START',
@@ -1398,7 +1138,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                   ),
                   const Divider(),
                   if (rows.isEmpty)
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.all(28),
                       child: Center(
                         child: Text(
@@ -1455,7 +1195,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                   InkWell(
                     onTap: () => _showNewTaskDialog(),
                     hoverColor: AppColors.primarySoft,
-                    child: const Padding(
+                    child: Padding(
                       padding:
                           EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                       child: Row(
@@ -1653,7 +1393,7 @@ class _JiraTaskRow extends StatelessWidget {
             children: [
               Text(
                 'Current logged: ${formatDurationHm(task.elapsedMinutes)}',
-                style: const TextStyle(
+                style: TextStyle(
                     fontSize: 12.5, color: AppColors.textSecondary),
               ),
               const SizedBox(height: 12),
@@ -1720,7 +1460,7 @@ class _JiraTaskRow extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTypography.tabular(
-                    const TextStyle(
+                    TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w700,
                       color: AppColors.primary,
@@ -1738,7 +1478,7 @@ class _JiraTaskRow extends StatelessWidget {
                           task.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w500,
                             color: AppColors.textPrimary,
@@ -1750,19 +1490,19 @@ class _JiraTaskRow extends StatelessWidget {
                           tooltip: 'Edit name',
                           constraints: const BoxConstraints(),
                           padding: const EdgeInsets.all(4),
-                          icon: const Icon(Icons.edit_outlined,
+                          icon: Icon(Icons.edit_outlined,
                               size: 13.5, color: AppColors.textMuted),
                           onPressed: () => _editTitleDialog(context),
                         ),
                       if (task.comments.isNotEmpty) ...[
                         const SizedBox(width: 6),
-                        const Icon(Icons.chat_bubble_outline,
+                        Icon(Icons.chat_bubble_outline,
                             size: 12.5, color: AppColors.textMuted),
                         const SizedBox(width: 2),
                         Text(
                           '${task.comments.length}',
                           style: AppTypography.tabular(
-                            const TextStyle(
+                            TextStyle(
                               fontSize: 11,
                               color: AppColors.textMuted,
                             ),
@@ -1771,12 +1511,12 @@ class _JiraTaskRow extends StatelessWidget {
                       ],
                       if (task.totalAttachmentCount > 0) ...[
                         const SizedBox(width: 6),
-                        const Icon(Icons.attach_file,
+                        Icon(Icons.attach_file,
                             size: 13, color: AppColors.textMuted),
                         Text(
                           '${task.totalAttachmentCount}',
                           style: AppTypography.tabular(
-                            const TextStyle(
+                            TextStyle(
                               fontSize: 11,
                               color: AppColors.textMuted,
                             ),
@@ -1802,7 +1542,7 @@ class _JiraTaskRow extends StatelessWidget {
                       task.projectCode,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         color: AppColors.primary,
@@ -1960,7 +1700,7 @@ class _JiraTaskRow extends StatelessWidget {
                                   task.assignee,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12.5,
                                     color: AppColors.textPrimary,
                                   ),
@@ -1985,7 +1725,7 @@ class _JiraTaskRow extends StatelessWidget {
                                 task.assignee,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12.5,
                                   color: AppColors.textPrimary,
                                 ),
@@ -2003,7 +1743,7 @@ class _JiraTaskRow extends StatelessWidget {
                     task.assignedBy ?? '—',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       color: AppColors.textSecondary,
                     ),
@@ -2017,7 +1757,7 @@ class _JiraTaskRow extends StatelessWidget {
                       ? formatShortDate(task.startDate!)
                       : '—',
                   style: AppTypography.tabular(
-                    const TextStyle(
+                    TextStyle(
                       fontSize: 12,
                       color: AppColors.textMuted,
                     ),
@@ -2070,7 +1810,7 @@ class _JiraTaskRow extends StatelessWidget {
                     child: Text(
                       formatDurationHm(task.elapsedMinutes),
                       style: AppTypography.tabular(
-                        const TextStyle(
+                        TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: AppColors.primary,
@@ -2257,7 +1997,7 @@ class _AssigneeSearchDropdown extends StatelessWidget {
                   const SizedBox(width: 6),
                   Text(
                     selected!.name,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
                       color: AppColors.textPrimary,
@@ -2267,7 +2007,7 @@ class _AssigneeSearchDropdown extends StatelessWidget {
                   InkWell(
                     onTap: () => onSelectMember(selected!),
                     borderRadius: BorderRadius.circular(10),
-                    child: const Icon(
+                    child: Icon(
                       Icons.close_rounded,
                       size: 14,
                       color: AppColors.textSecondary,
@@ -2297,11 +2037,11 @@ class _AssigneeSearchDropdown extends StatelessWidget {
             decoration: InputDecoration(
               isDense: true,
               hintText: 'Type a name to search...',
-              hintStyle: const TextStyle(
+              hintStyle: TextStyle(
                 fontSize: 13,
                 color: AppColors.textMuted,
               ),
-              prefixIcon: const Icon(
+              prefixIcon: Icon(
                 Icons.search_rounded,
                 size: 18,
                 color: AppColors.textMuted,
@@ -2320,7 +2060,7 @@ class _AssigneeSearchDropdown extends StatelessWidget {
                         minWidth: 28,
                         minHeight: 28,
                       ),
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.close_rounded,
                         size: 16,
                         color: AppColors.textMuted,
@@ -2377,7 +2117,7 @@ class _AssigneeSearchDropdown extends StatelessWidget {
                     padding: const EdgeInsets.all(16),
                     child: Text(
                       'No members match "$query"',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
                         color: AppColors.textMuted,
                       ),
@@ -2440,7 +2180,7 @@ class _AssigneeSearchDropdown extends StatelessWidget {
                                       m.role,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 11.5,
                                         color: AppColors.textMuted,
                                       ),

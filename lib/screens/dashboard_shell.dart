@@ -9,6 +9,7 @@ import '../theme/app_theme.dart';
 // import '../widgets/kpi_strip.dart';
 import '../widgets/admin_team_panel.dart';
 import '../widgets/calendar_panel.dart';
+import '../widgets/create_task_modal.dart';
 import '../widgets/global_search_bar.dart';
 import '../widgets/home_panel.dart';
 import '../widgets/projects_panel.dart';
@@ -208,6 +209,9 @@ class _DashboardShellState extends State<DashboardShell> {
           owner: members.isNotEmpty ? members.first : _currentUser,
           createdAt: DateTime.tryParse((j['created_at'] as String?) ?? '') ??
               DateTime.now(),
+          startDate: j['start_date'] != null
+              ? DateTime.tryParse(j['start_date'] as String)
+              : null,
           dueDate: j['end_date'] != null
               ? DateTime.tryParse(j['end_date'] as String)
               : null,
@@ -359,6 +363,7 @@ class _DashboardShellState extends State<DashboardShell> {
         'active' => ProjectStatus.active,
         'on_hold' => ProjectStatus.onHold,
         'completed' => ProjectStatus.completed,
+        'cancelled' => ProjectStatus.cancelled,
         _ => ProjectStatus.planned,
       };
 
@@ -403,6 +408,7 @@ class _DashboardShellState extends State<DashboardShell> {
         ProjectStatus.active => 'active',
         ProjectStatus.onHold => 'on_hold',
         ProjectStatus.completed => 'completed',
+        ProjectStatus.cancelled => 'cancelled',
       };
 
   String _formatIsoDate(DateTime d) =>
@@ -542,152 +548,14 @@ class _DashboardShellState extends State<DashboardShell> {
   }
 
   Future<void> _showQuickCreateTaskDialog() async {
-    if (_visibleProjects.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Create a project first to add tasks.')),
-      );
-      return;
-    }
-    final titleCtrl = TextEditingController();
-    var projectCode = _visibleProjects.first.code;
-    var assignee = kWorkspaceMembers.isNotEmpty
-        ? kWorkspaceMembers.first.name
-        : _currentUser.name;
-    var priority = TaskPriority.medium;
-    var status = TaskStatus.todo;
-    DateTime dueDate = DateTime.now().add(const Duration(days: 3));
-
-    final ok = await showDialog<bool>(
+    await showCreateTaskModal(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
-          title: const Text('Create Task'),
-          content: SizedBox(
-            width: 440,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: titleCtrl,
-                  autofocus: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Task Title *',
-                    hintText: 'What needs to be done?',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue: projectCode,
-                        isExpanded: true,
-                        decoration: const InputDecoration(labelText: 'Project'),
-                        items: _visibleProjects
-                            .map((p) => DropdownMenuItem(
-                                  value: p.code,
-                                  child: Text('${p.code} · ${p.name}',
-                                      overflow: TextOverflow.ellipsis),
-                                ))
-                            .toList(),
-                        onChanged: (v) {
-                          if (v != null) setDialogState(() => projectCode = v);
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: DropdownButtonFormField<TaskPriority>(
-                        initialValue: priority,
-                        isExpanded: true,
-                        decoration:
-                            const InputDecoration(labelText: 'Priority'),
-                        items: TaskPriority.values
-                            .map((p) => DropdownMenuItem(
-                                value: p, child: Text(p.label)))
-                            .toList(),
-                        onChanged: (v) {
-                          if (v != null) setDialogState(() => priority = v);
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<String>(
-                        initialValue:
-                            kWorkspaceMembers.any((m) => m.name == assignee)
-                                ? assignee
-                                : (kWorkspaceMembers.isNotEmpty
-                                    ? kWorkspaceMembers.first.name
-                                    : assignee),
-                        isExpanded: true,
-                        decoration:
-                            const InputDecoration(labelText: 'Assignee'),
-                        items: kWorkspaceMembers
-                            .map((m) => DropdownMenuItem(
-                                value: m.name,
-                                child: Text(m.name,
-                                    overflow: TextOverflow.ellipsis)))
-                            .toList(),
-                        onChanged: (v) {
-                          if (v != null) setDialogState(() => assignee = v);
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () async {
-                          final d = await showDatePicker(
-                            context: ctx,
-                            initialDate: dueDate,
-                            firstDate: DateTime(2020),
-                            lastDate: DateTime(2035),
-                          );
-                          if (d != null) setDialogState(() => dueDate = d);
-                        },
-                        icon: const Icon(Icons.event_outlined, size: 15),
-                        label: Text(formatDateWithYear(dueDate)),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (titleCtrl.text.trim().isEmpty) return;
-                Navigator.of(ctx).pop(true);
-              },
-              child: const Text('Create'),
-            ),
-          ],
-        ),
-      ),
+      projects: _visibleProjects,
+      sites: _visibleSites,
+      existingTasks: _visibleTasks,
+      currentUser: _currentUser,
+      onCreateTask: _createTask,
     );
-
-    if (ok == true && titleCtrl.text.trim().isNotEmpty) {
-      _createTask(
-        title: titleCtrl.text.trim(),
-        projectCode: projectCode,
-        assignee: assignee,
-        priority: priority,
-        status: status,
-        dueDate: dueDate,
-      );
-    }
-    titleCtrl.dispose();
   }
 
   void _createProject({
@@ -696,6 +564,7 @@ class _DashboardShellState extends State<DashboardShell> {
     required String description,
     required ProjectStatus status,
     required List<TeamMember> members,
+    Map<String, String> memberRoles = const {},
     DateTime? startDate,
     DateTime? endDate,
   }) {
@@ -726,6 +595,7 @@ class _DashboardShellState extends State<DashboardShell> {
             endDate: endDate != null ? _formatIsoDate(endDate) : null,
             projectStatus: _toApiProjectStatus(status),
             memberIds: memberIds,
+            memberRoles: memberRoles,
           )
           .then((_) => _loadFromServer())
           .catchError((e) {
@@ -865,15 +735,74 @@ class _DashboardShellState extends State<DashboardShell> {
       if (bytes == null) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('File data unavailable in offline demo.')),
+            const SnackBar(content: Text('File data unavailable.')),
           );
         }
         return;
       }
+
+      // In-app zoomable preview for images (works seamlessly on both mobile & web)
+      if (att.mimeType.startsWith('image/') && mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => Dialog(
+            backgroundColor: AppColors.surface,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 820, maxHeight: 680),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            att.fileName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.of(ctx).pop(),
+                          icon: const Icon(Icons.close_rounded, size: 18),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  Flexible(
+                    child: InteractiveViewer(
+                      minScale: 0.5,
+                      maxScale: 4,
+                      child: Image.memory(bytes, fit: BoxFit.contain),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        return;
+      }
+
       final opened = openBytesInBrowser(bytes, att.fileName, att.mimeType);
       if (!opened && mounted) {
+        final savedPath = saveBytesToLocalFile(bytes, att.fileName);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Downloaded ${att.fileName} (${formatFileSize(bytes.length)})')),
+          SnackBar(
+            content: Text(
+              savedPath != null
+                  ? 'Saved ${att.fileName} (${formatFileSize(bytes.length)}) to $savedPath'
+                  : 'Downloaded ${att.fileName} (${formatFileSize(bytes.length)})',
+            ),
+          ),
         );
       }
     } catch (e) {
@@ -881,6 +810,359 @@ class _DashboardShellState extends State<DashboardShell> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Could not open attachment: $e')),
         );
+      }
+    }
+  }
+
+  Future<void> _showProfileDialog() async {
+    final myTasks = _visibleTasks.where((t) {
+      return t.assignee == _currentUser.name ||
+          t.collaborators.any((m) => m.name == _currentUser.name);
+    }).toList();
+    final openCount = myTasks.where((t) => t.isOpen).length;
+    final doneCount =
+        myTasks.where((t) => t.status == TaskStatus.done).length;
+    final email = widget.session?.email ?? '-';
+    final username = widget.session?.username ?? '-';
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+        contentPadding: const EdgeInsets.all(22),
+        content: SizedBox(
+          width: 380,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  CircleAvatar(
+                    radius: 26,
+                    backgroundColor: AppColors.primary,
+                    child: Text(
+                      _currentUser.initials,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _currentUser.name,
+                          style: TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppColors.primarySoft,
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Text(
+                            _currentRole.label.toUpperCase(),
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              const Divider(),
+              const SizedBox(height: 12),
+              _profileInfoRow('Username', username),
+              const SizedBox(height: 8),
+              _profileInfoRow('Email', email),
+              const SizedBox(height: 8),
+              _profileInfoRow('Designation', _currentUser.role),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: _profileStatBox('Projects', '${_visibleProjects.length}'),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _profileStatBox('Open Tasks', '$openCount'),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _profileStatBox('Completed', '$doneCount'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          if (_isLiveApi)
+            OutlinedButton.icon(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                _showChangePasswordDialog();
+              },
+              icon: const Icon(Icons.lock_reset_rounded, size: 15),
+              label: const Text('Change Password'),
+            ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _profileInfoRow(String label, String value) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 96,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.5,
+              color: AppColors.textMuted,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13,
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _profileStatBox(String label, String value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceSubtle,
+        borderRadius: BorderRadius.circular(5),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: AppTypography.tabular(TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            )),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              color: AppColors.textMuted,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showChangePasswordDialog() async {
+    if (!_isLiveApi) return;
+    final currentCtrl = TextEditingController();
+    final newCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+    String? error;
+    var saving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+          title: const Text('Change Password'),
+          content: SizedBox(
+            width: 380,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: currentCtrl,
+                  obscureText: true,
+                  decoration:
+                      const InputDecoration(labelText: 'Current Password *'),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: newCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'New Password *',
+                    hintText: 'Minimum 8 characters',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: confirmCtrl,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                      labelText: 'Confirm New Password *'),
+                ),
+                if (error != null) ...[
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      error!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.alertRed,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            OutlinedButton(
+              onPressed: saving ? null : () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (currentCtrl.text.isEmpty || newCtrl.text.length < 8) {
+                        setDialogState(() => error =
+                            'Enter current password and a new password (min 8 chars).');
+                        return;
+                      }
+                      if (newCtrl.text != confirmCtrl.text) {
+                        setDialogState(
+                            () => error = 'New passwords do not match.');
+                        return;
+                      }
+                      setDialogState(() {
+                        saving = true;
+                        error = null;
+                      });
+                      try {
+                        await widget.apiClient!.changePassword(
+                          currentPassword: currentCtrl.text,
+                          newPassword: newCtrl.text,
+                        );
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                                content: Text('Password updated successfully.')),
+                          );
+                        }
+                      } catch (e) {
+                        setDialogState(() {
+                          saving = false;
+                          error = '$e';
+                        });
+                      }
+                    },
+              child: const Text('Update Password'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    currentCtrl.dispose();
+    newCtrl.dispose();
+    confirmCtrl.dispose();
+  }
+
+  Future<void> _updateProject(
+    ProjectItem project, {
+    required String name,
+    required String description,
+    required ProjectStatus status,
+    DateTime? startDate,
+    DateTime? endDate,
+  }) async {
+    if (_isLiveApi) {
+      try {
+        await widget.apiClient!.patchProject(project.id, {
+          'project_name': name,
+          'description': description,
+          'project_status': _toApiProjectStatus(status),
+          if (startDate != null) 'start_date': _formatIsoDate(startDate),
+          if (endDate != null) 'end_date': _formatIsoDate(endDate),
+        });
+        await _loadFromServer();
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Failed to update project: $e')));
+        }
+      }
+    }
+  }
+
+  Future<void> _updateSite(
+    ProjectSite site, {
+    required String name,
+    String? address,
+    String? city,
+    String? state,
+    String? clientName,
+    String? contactInfo,
+    required SiteStatus status,
+    required DateTime scheduledAt,
+  }) async {
+    if (_isLiveApi) {
+      try {
+        await widget.apiClient!.patchSite(site.id, {
+          'site_name': name,
+          'address': address ?? '',
+          'city': city ?? '',
+          'state': state ?? '',
+          'client_name': clientName ?? '',
+          'contact_info': contactInfo ?? '',
+          'site_status': switch (status) {
+            SiteStatus.active => 'active',
+            SiteStatus.onHold => 'suspended',
+            SiteStatus.completed => 'completed',
+          },
+          'scheduled_at': scheduledAt.toUtc().toIso8601String(),
+        });
+        await _loadFromServer();
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Failed to update site: $e')));
+        }
       }
     }
   }
@@ -1198,6 +1480,7 @@ class _DashboardShellState extends State<DashboardShell> {
 
   void _createTask({
     required String title,
+    String? description,
     required String projectCode,
     required String assignee,
     required TaskPriority priority,
@@ -1220,6 +1503,7 @@ class _DashboardShellState extends State<DashboardShell> {
       orElse: () => _currentUser,
     );
     final effectiveDue = dueDate ?? now.add(const Duration(days: 3));
+    final trimmedDesc = description?.trim();
     final newTask = WorkTask(
       id: 'new-${now.microsecondsSinceEpoch}',
       code: '${proj.code}-${101 + _tasks.length}',
@@ -1228,10 +1512,13 @@ class _DashboardShellState extends State<DashboardShell> {
       projectName: proj.name,
       siteId: site?.id,
       siteName: site?.name,
+      parentTaskId: parentTaskId,
       title: title,
-      description: site != null
-          ? 'Site task for ${site.name} under ${proj.name}.'
-          : 'In-house task under ${proj.name}.',
+      description: (trimmedDesc != null && trimmedDesc.isNotEmpty)
+          ? trimmedDesc
+          : (site != null
+              ? 'Site task for ${site.name} under ${proj.name}.'
+              : 'In-house task under ${proj.name}.'),
       assignee: owner.name,
       assignedBy: _currentUser.name,
       status: status,
@@ -1303,6 +1590,7 @@ class _DashboardShellState extends State<DashboardShell> {
                 },
                 onCreateTaskInProject: ({
                   required title,
+                  description,
                   required projectCode,
                   required assignee,
                   required priority,
@@ -1314,6 +1602,7 @@ class _DashboardShellState extends State<DashboardShell> {
                 }) {
                   _createTask(
                     title: title,
+                    description: description,
                     projectCode: projectCode,
                     assignee: assignee,
                     priority: priority,
@@ -1369,6 +1658,23 @@ class _DashboardShellState extends State<DashboardShell> {
                 onToggleProjectMember: (m) {
                   _toggleProjectMember(project, m);
                   setPageState(() {});
+                },
+                onUpdateProject: ({
+                  required name,
+                  required description,
+                  required status,
+                  startDate,
+                  endDate,
+                }) async {
+                  await _updateProject(
+                    project,
+                    name: name,
+                    description: description,
+                    status: status,
+                    startDate: startDate,
+                    endDate: endDate,
+                  );
+                  if (ctx.mounted) Navigator.of(ctx).pop();
                 },
               ),
             ),
@@ -1442,6 +1748,29 @@ class _DashboardShellState extends State<DashboardShell> {
                   );
                   setPageState(() {});
                 },
+                onUpdateSite: ({
+                  required name,
+                  address,
+                  city,
+                  state,
+                  clientName,
+                  contactInfo,
+                  required status,
+                  required scheduledAt,
+                }) async {
+                  await _updateSite(
+                    site,
+                    name: name,
+                    address: address,
+                    city: city,
+                    state: state,
+                    clientName: clientName,
+                    contactInfo: contactInfo,
+                    status: status,
+                    scheduledAt: scheduledAt,
+                  );
+                  if (ctx.mounted) Navigator.of(ctx).pop();
+                },
               ),
             ),
           ),
@@ -1451,12 +1780,108 @@ class _DashboardShellState extends State<DashboardShell> {
   }
 
   void _openTaskPage(WorkTask task, {required bool isDesktop}) {
+    if (isDesktop) {
+      VoidCallback? refreshModal;
+      if (_isLiveApi) {
+        _loadTaskComments(task).then((_) => refreshModal?.call());
+      }
+      showDialog<void>(
+        context: context,
+        barrierColor: Colors.black.withValues(alpha: 0.42),
+        builder: (ctx) {
+          final size = MediaQuery.sizeOf(ctx);
+          return StatefulBuilder(
+            builder: (ctx, setModalState) {
+              refreshModal = () {
+                if (ctx.mounted) setModalState(() {});
+              };
+              return Dialog(
+                backgroundColor: AppColors.surface,
+                surfaceTintColor: Colors.transparent,
+                insetPadding:
+                    const EdgeInsets.symmetric(horizontal: 36, vertical: 24),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(5),
+                  side: BorderSide(color: AppColors.border),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: SizedBox(
+                  width: 1080,
+                  height: size.height * 0.88,
+                  child: TaskDetailPanel(
+                    task: task,
+                    isModal: true,
+                    backLabel: _section.label,
+                    currentUserName: _currentUser.name,
+                    currentUserInitials: _currentUser.initials,
+                    onBack: () => Navigator.of(ctx).pop(),
+                    onOpenProject: () {
+                      Navigator.of(ctx).pop();
+                      final proj =
+                          _projects.firstWhere((p) => p.id == task.projectId);
+                      _openProjectPage(proj, isDesktop: true);
+                    },
+                    onOpenSite: task.siteId == null
+                        ? null
+                        : () {
+                            Navigator.of(ctx).pop();
+                            final site =
+                                _sites.firstWhere((s) => s.id == task.siteId);
+                            _openSitePage(site, isDesktop: true);
+                          },
+                    onStatusChanged: (s) {
+                      _updateTaskStatus(task, s);
+                      setModalState(() {});
+                    },
+                    onPriorityChanged: (p) {
+                      _updateTaskPriority(task, p);
+                      setModalState(() {});
+                    },
+                    onToggleCollaborator: (m) {
+                      _toggleCollaborator(task, m);
+                      setModalState(() {});
+                    },
+                    onAddComment: (ops, files, {parentCommentId}) {
+                      _addComment(task, ops, files,
+                          parentCommentId: parentCommentId);
+                      setModalState(() {});
+                    },
+                    onUpdateComment: (id, ops, files) {
+                      _updateComment(task, id, ops, files);
+                      setModalState(() {});
+                    },
+                    onDeleteComment: (id) {
+                      _deleteComment(task, id);
+                      setModalState(() {});
+                    },
+                    onDueDateChanged: (d) {
+                      _updateTaskDueDate(task, d);
+                      setModalState(() {});
+                    },
+                    onElapsedMinutesChanged: (mins) {
+                      _updateTaskElapsedMinutes(task, mins);
+                      setModalState(() {});
+                    },
+                    onOpenAttachment: _openAttachment,
+                    subtasks: _tasks
+                        .where((sub) => sub.parentTaskId == task.id)
+                        .toList(),
+                    onOpenSubtask: (sub) {
+                      Navigator.of(ctx).pop();
+                      _openTaskPage(sub, isDesktop: true);
+                    },
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      );
+      return;
+    }
+
     if (_isLiveApi) {
       _loadTaskComments(task);
-    }
-    if (isDesktop) {
-      setState(() => _openedTask = task);
-      return;
     }
 
     Navigator.of(context).push(
@@ -1572,6 +1997,10 @@ class _DashboardShellState extends State<DashboardShell> {
                             currentUser: _currentUser,
                             currentRole: _currentRole,
                             onSwitchRole: _switchRole,
+                            userEmail: widget.session?.email,
+                            onViewProfile: _showProfileDialog,
+                            onChangePassword:
+                                _isLiveApi ? _showChangePasswordDialog : null,
                             onSignOut: widget.onSignOut,
                             notifications: _notifications,
                             unreadNotifications: _unreadNotifications,
@@ -1728,7 +2157,7 @@ class _DashboardShellState extends State<DashboardShell> {
                     _section == NavSection.home ? 'WorkOps' : _section.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 16.5,
                       fontWeight: FontWeight.w700,
                       color: AppColors.textPrimary,
@@ -1745,7 +2174,7 @@ class _DashboardShellState extends State<DashboardShell> {
               ),
               PopupMenuButton<String>(
                 tooltip: 'Create',
-                icon: const Icon(Icons.add_circle_outline_rounded,
+                icon: Icon(Icons.add_circle_outline_rounded,
                     size: 21, color: AppColors.primary),
                 onSelected: (kind) {
                   if (kind == 'site') {
@@ -1780,7 +2209,11 @@ class _DashboardShellState extends State<DashboardShell> {
                   child: _UserLoginMenu(
                     currentUser: _currentUser,
                     currentRole: _currentRole,
+                    userEmail: widget.session?.email,
                     onSwitchRole: _switchRole,
+                    onViewProfile: _showProfileDialog,
+                    onChangePassword:
+                        _isLiveApi ? _showChangePasswordDialog : null,
                     onSignOut: widget.onSignOut,
                     compact: true,
                   ),
@@ -1880,6 +2313,29 @@ class _DashboardShellState extends State<DashboardShell> {
           status: TaskStatus.todo,
           siteId: site.id,
         ),
+        onUpdateSite: ({
+          required name,
+          address,
+          city,
+          state,
+          clientName,
+          contactInfo,
+          required status,
+          required scheduledAt,
+        }) async {
+          await _updateSite(
+            site,
+            name: name,
+            address: address,
+            city: city,
+            state: state,
+            clientName: clientName,
+            contactInfo: contactInfo,
+            status: status,
+            scheduledAt: scheduledAt,
+          );
+          if (mounted) setState(() => _openedSite = null);
+        },
       );
     }
 
@@ -1902,6 +2358,23 @@ class _DashboardShellState extends State<DashboardShell> {
           onCreateSite: _createSite,
         ),
         onToggleProjectMember: (m) => _toggleProjectMember(proj, m),
+        onUpdateProject: ({
+          required name,
+          required description,
+          required status,
+          startDate,
+          endDate,
+        }) async {
+          await _updateProject(
+            proj,
+            name: name,
+            description: description,
+            status: status,
+            startDate: startDate,
+            endDate: endDate,
+          );
+          if (mounted) setState(() => _openedProject = null);
+        },
       );
     }
 
@@ -2026,7 +2499,7 @@ class _MobileBottomTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.surface,
         border: Border(top: BorderSide(color: AppColors.border)),
       ),
@@ -2143,7 +2616,7 @@ class _JiraSidebar extends StatelessWidget {
                       color: Colors.white, size: 18),
                 ),
                 const SizedBox(width: 10),
-                const Expanded(
+                Expanded(
                   child: Text(
                     'WorkOps',
                     maxLines: 1,
@@ -2174,7 +2647,7 @@ class _JiraSidebar extends StatelessWidget {
                   IconButton(
                     tooltip: 'Close menu',
                     onPressed: onClose,
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.close_rounded,
                       size: 18,
                       color: AppColors.textSecondary,
@@ -2185,7 +2658,7 @@ class _JiraSidebar extends StatelessWidget {
           ),
           const Divider(),
           const SizedBox(height: 12),
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(horizontal: 18, vertical: 4),
             child: Text(
               'WORKSPACE',
@@ -2256,6 +2729,9 @@ class _UserLoginMenu extends StatelessWidget {
     required this.currentUser,
     required this.currentRole,
     required this.onSwitchRole,
+    this.userEmail,
+    this.onViewProfile,
+    this.onChangePassword,
     this.onSignOut,
     this.compact = false,
   });
@@ -2263,116 +2739,161 @@ class _UserLoginMenu extends StatelessWidget {
   final TeamMember currentUser;
   final OrgRole currentRole;
   final ValueChanged<OrgRole> onSwitchRole;
+  final String? userEmail;
+  final VoidCallback? onViewProfile;
+  final VoidCallback? onChangePassword;
   final VoidCallback? onSignOut;
   final bool compact;
 
   @override
   Widget build(BuildContext context) {
+    final isDark = appThemeMode.value == ThemeMode.dark;
     return PopupMenuButton<String>(
-      tooltip: 'Account & Role (${currentUser.name} · ${currentRole.label})',
+      tooltip: '${currentUser.name} · ${currentRole.label}',
+      offset: const Offset(0, 42),
       onSelected: (value) {
+        if (value == '__profile__') {
+          onViewProfile?.call();
+          return;
+        }
+        if (value == '__theme__') {
+          toggleAppThemeMode();
+          return;
+        }
+        if (value == '__change_password__') {
+          onChangePassword?.call();
+          return;
+        }
         if (value == '__signout__') {
           onSignOut?.call();
           return;
         }
-        final role = OrgRole.values.firstWhere((r) => r.name == value);
-        onSwitchRole(role);
       },
       itemBuilder: (_) => [
-        ...OrgRole.values.map(
-          (r) => PopupMenuItem<String>(
-            value: r.name,
-            child: Text(
-              r == currentRole
-                  ? '✓ Preview as ${r.label}'
-                  : 'Preview as ${r.label}',
-              style: TextStyle(
-                fontWeight:
-                    r == currentRole ? FontWeight.w700 : FontWeight.w400,
+        PopupMenuItem<String>(
+          enabled: false,
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 16,
+                backgroundColor: AppColors.primary,
+                child: Text(
+                  currentUser.initials,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      currentUser.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      userEmail != null && userEmail!.isNotEmpty
+                          ? '${currentRole.label} · $userEmail'
+                          : currentRole.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
+        const PopupMenuDivider(),
+        if (onViewProfile != null)
+          PopupMenuItem<String>(
+            value: '__profile__',
+            child: Row(
+              children: [
+                Icon(Icons.person_outline_rounded,
+                    size: 16, color: AppColors.textSecondary),
+                const SizedBox(width: 8),
+                const Text('View profile'),
+              ],
+            ),
+          ),
+        PopupMenuItem<String>(
+          value: '__theme__',
+          child: Row(
+            children: [
+              Icon(
+                isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+                size: 16,
+                color: AppColors.textSecondary,
+              ),
+              const SizedBox(width: 8),
+              Text(isDark ? 'Light mode' : 'Dark mode'),
+            ],
+          ),
+        ),
+        if (onChangePassword != null)
+          PopupMenuItem<String>(
+            value: '__change_password__',
+            child: Row(
+              children: [
+                Icon(Icons.lock_reset_rounded,
+                    size: 16, color: AppColors.textSecondary),
+                const SizedBox(width: 8),
+                const Text('Change password'),
+              ],
+            ),
+          ),
         if (onSignOut != null) ...[
           const PopupMenuDivider(),
-          const PopupMenuItem<String>(
+          PopupMenuItem<String>(
             value: '__signout__',
-            child: Text(
-              'Sign out',
-              style: TextStyle(
-                color: AppColors.alertRed,
-                fontWeight: FontWeight.w600,
-              ),
+            child: Row(
+              children: [
+                Icon(Icons.logout_rounded, size: 16, color: AppColors.alertRed),
+                const SizedBox(width: 8),
+                Text(
+                  'Sign out',
+                  style: TextStyle(
+                    color: AppColors.alertRed,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
       ],
       child: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: compact ? 8 : 10,
-          vertical: compact ? 5 : 6,
-        ),
+        padding: const EdgeInsets.all(2),
         decoration: BoxDecoration(
-          color: AppColors.surfaceSubtle,
-          borderRadius: BorderRadius.circular(5),
-          border: Border.all(color: AppColors.border),
+          shape: BoxShape.circle,
+          border: Border.all(color: AppColors.border, width: 1.5),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircleAvatar(
-              radius: compact ? 12 : 14,
-              backgroundColor: AppColors.primary,
-              child: Text(
-                currentUser.initials,
-                style: TextStyle(
-                  fontSize: compact ? 10 : 11,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                ),
-              ),
+        child: CircleAvatar(
+          radius: compact ? 14 : 16,
+          backgroundColor: AppColors.primary,
+          child: Text(
+            currentUser.initials,
+            style: TextStyle(
+              fontSize: compact ? 11 : 12,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
             ),
-            if (!compact) ...[
-              const SizedBox(width: 8),
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    currentUser.name,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                      height: 1.15,
-                    ),
-                  ),
-                  Text(
-                    currentRole.label,
-                    style: const TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.primary,
-                      height: 1.15,
-                    ),
-                  ),
-                ],
-              ),
-            ] else ...[
-              const SizedBox(width: 6),
-              Text(
-                currentRole.label,
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primary,
-                ),
-              ),
-            ],
-            const SizedBox(width: 4),
-            const Icon(Icons.keyboard_arrow_down_rounded,
-                size: 16, color: AppColors.textMuted),
-          ],
+          ),
         ),
       ),
     );
@@ -2391,6 +2912,9 @@ class _CleanTopBar extends StatelessWidget {
     required this.currentRole,
     required this.onSwitchRole,
     required this.searchBar,
+    this.userEmail,
+    this.onViewProfile,
+    this.onChangePassword,
     this.onSignOut,
     this.notifications = const [],
     this.unreadNotifications = 0,
@@ -2409,6 +2933,9 @@ class _CleanTopBar extends StatelessWidget {
   final OrgRole currentRole;
   final ValueChanged<OrgRole> onSwitchRole;
   final Widget searchBar;
+  final String? userEmail;
+  final VoidCallback? onViewProfile;
+  final VoidCallback? onChangePassword;
   final VoidCallback? onSignOut;
   final List<Map<String, dynamic>> notifications;
   final int unreadNotifications;
@@ -2428,7 +2955,7 @@ class _CleanTopBar extends StatelessWidget {
             IconButton(
               tooltip: isNavOpen ? 'Close navigation' : 'Open navigation',
               onPressed: onToggleNav,
-              icon: const Icon(Icons.menu_rounded,
+              icon: Icon(Icons.menu_rounded,
                   size: 22, color: AppColors.textPrimary),
             ),
             const SizedBox(width: 4),
@@ -2443,7 +2970,7 @@ class _CleanTopBar extends StatelessWidget {
                   color: Colors.white, size: 15),
             ),
             const SizedBox(width: 8),
-            const Text(
+            Text(
               'WorkOps',
               style: TextStyle(
                 fontSize: 15.5,
@@ -2452,7 +2979,7 @@ class _CleanTopBar extends StatelessWidget {
                 letterSpacing: -0.2,
               ),
             ),
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(horizontal: 10),
               child: Text(
                 '/',
@@ -2462,7 +2989,7 @@ class _CleanTopBar extends StatelessWidget {
           ],
           Text(
             section.label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w700,
               color: AppColors.textPrimary,
@@ -2480,7 +3007,7 @@ class _CleanTopBar extends StatelessWidget {
                     tooltip: 'Create new item',
                     onSelected: (v) => onGlobalCreate?.call(v),
                     itemBuilder: (_) => [
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'task',
                         child: Row(
                           children: [
@@ -2492,7 +3019,7 @@ class _CleanTopBar extends StatelessWidget {
                         ),
                       ),
                       if (currentRole.canManageProjectsAndSites) ...[
-                        const PopupMenuItem(
+                        PopupMenuItem(
                           value: 'site',
                           child: Row(
                             children: [
@@ -2503,7 +3030,7 @@ class _CleanTopBar extends StatelessWidget {
                             ],
                           ),
                         ),
-                        const PopupMenuItem(
+                        PopupMenuItem(
                           value: 'project',
                           child: Row(
                             children: [
@@ -2549,7 +3076,7 @@ class _CleanTopBar extends StatelessWidget {
           Text(
             'Synced ${formatTimeHm(lastPolledAt)}',
             style: AppTypography.tabular(
-              const TextStyle(
+              TextStyle(
                 fontSize: 12.5,
                 color: AppColors.textMuted,
               ),
@@ -2559,7 +3086,7 @@ class _CleanTopBar extends StatelessWidget {
           IconButton(
             tooltip: 'Refresh',
             onPressed: onRefresh,
-            icon: const Icon(Icons.refresh_rounded,
+            icon: Icon(Icons.refresh_rounded,
                 size: 19, color: AppColors.textSecondary),
           ),
           PopupMenuButton<String>(
@@ -2585,7 +3112,7 @@ class _CleanTopBar extends StatelessWidget {
               }
               return [
                 if (unreadNotifications > 0)
-                  const PopupMenuItem<String>(
+                  PopupMenuItem<String>(
                     value: '__read_all__',
                     child: Text(
                       'Mark all as read',
@@ -2620,7 +3147,7 @@ class _CleanTopBar extends StatelessWidget {
                             (n['message'] as String?) ?? '',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11.5,
                               color: AppColors.textMuted,
                             ),
@@ -2637,7 +3164,7 @@ class _CleanTopBar extends StatelessWidget {
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  const Icon(Icons.notifications_none_rounded,
+                  Icon(Icons.notifications_none_rounded,
                       size: 20, color: AppColors.textSecondary),
                   if (unreadNotifications > 0)
                     Positioned(
@@ -2646,7 +3173,7 @@ class _CleanTopBar extends StatelessWidget {
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 4, vertical: 1),
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                           color: AppColors.alertRed,
                           shape: BoxShape.circle,
                         ),
@@ -2668,7 +3195,10 @@ class _CleanTopBar extends StatelessWidget {
           _UserLoginMenu(
             currentUser: currentUser,
             currentRole: currentRole,
+            userEmail: userEmail,
             onSwitchRole: onSwitchRole,
+            onViewProfile: onViewProfile,
+            onChangePassword: onChangePassword,
             onSignOut: onSignOut,
           ),
         ],

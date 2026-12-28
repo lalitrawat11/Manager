@@ -333,7 +333,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
           ),
           clipBehavior: Clip.antiAlias,
           child: rows.isEmpty
-              ? const Padding(
+              ? Padding(
                   padding: EdgeInsets.all(28),
                   child: Center(
                     child: Text(
@@ -356,7 +356,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
                             color: AppColors.surfaceSubtle,
                             padding: const EdgeInsets.symmetric(horizontal: 14),
                             alignment: Alignment.centerLeft,
-                            child: const Text(
+                            child: Text(
                               'PROJECT / TASK',
                               style: TextStyle(
                                 fontSize: 11,
@@ -508,7 +508,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
                       ),
                       if (_highlightOverlaps && row.hasOverlap) ...[
                         const SizedBox(width: 5),
-                        const Tooltip(
+                        Tooltip(
                           message: 'Overlaps with another active item',
                           child: Icon(
                             Icons.warning_amber_rounded,
@@ -573,7 +573,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
                 bottom: 0,
                 width: pxPerDay * step,
                 child: Container(
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     border: Border(
                       right: BorderSide(color: AppColors.border, width: 0.6),
                     ),

@@ -82,7 +82,7 @@ class _TasksKanbanBoardState extends State<TasksKanbanBoard> {
   final ScrollController _horizontalScroll = ScrollController();
 
   late final List<_BoardStage> _stages = [
-    const _BoardStage(
+    _BoardStage(
       id: 'todo',
       label: 'TO-DO',
       color: AppColors.textSecondary,
@@ -90,7 +90,7 @@ class _TasksKanbanBoardState extends State<TasksKanbanBoard> {
       status: TaskStatus.todo,
       isDefault: true,
     ),
-    const _BoardStage(
+    _BoardStage(
       id: 'inProgress',
       label: 'Progress',
       color: AppColors.amber,
@@ -98,7 +98,7 @@ class _TasksKanbanBoardState extends State<TasksKanbanBoard> {
       status: TaskStatus.inProgress,
       isDefault: true,
     ),
-    const _BoardStage(
+    _BoardStage(
       id: 'done',
       label: 'DONE',
       color: AppColors.emerald,
@@ -144,7 +144,7 @@ class _TasksKanbanBoardState extends State<TasksKanbanBoard> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (!hasBlocked || !hasReview) ...[
-                const Text(
+                Text(
                   'BUILT-IN STAGES',
                   style: TextStyle(
                     fontSize: 11,
@@ -161,7 +161,7 @@ class _TasksKanbanBoardState extends State<TasksKanbanBoard> {
                     if (!hasBlocked)
                       OutlinedButton.icon(
                         onPressed: () => Navigator.of(ctx).pop(
-                          const _BoardStage(
+                          _BoardStage(
                             id: 'blocked',
                             label: 'Blocked',
                             color: AppColors.alertRed,
@@ -169,7 +169,7 @@ class _TasksKanbanBoardState extends State<TasksKanbanBoard> {
                             status: TaskStatus.blocked,
                           ),
                         ),
-                        icon: const Icon(Icons.error_outline_rounded,
+                        icon: Icon(Icons.error_outline_rounded,
                             size: 16, color: AppColors.alertRed),
                         label: Text(blockedCount > 0
                             ? 'Blocked ($blockedCount)'
@@ -178,7 +178,7 @@ class _TasksKanbanBoardState extends State<TasksKanbanBoard> {
                     if (!hasReview)
                       OutlinedButton.icon(
                         onPressed: () => Navigator.of(ctx).pop(
-                          const _BoardStage(
+                          _BoardStage(
                             id: 'inReview',
                             label: 'In Review',
                             color: AppColors.cyanBlue,
@@ -186,7 +186,7 @@ class _TasksKanbanBoardState extends State<TasksKanbanBoard> {
                             status: TaskStatus.inReview,
                           ),
                         ),
-                        icon: const Icon(Icons.visibility_outlined,
+                        icon: Icon(Icons.visibility_outlined,
                             size: 16, color: AppColors.cyanBlue),
                         label: Text(reviewCount > 0
                             ? 'In Review ($reviewCount)'
@@ -315,7 +315,7 @@ class _TasksKanbanBoardState extends State<TasksKanbanBoard> {
                     borderRadius: BorderRadius.circular(5),
                     border: Border.all(color: AppColors.borderStrong),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.add_rounded,
                     size: 22,
                     color: AppColors.primary,
@@ -394,7 +394,7 @@ class _KanbanColumn extends StatelessWidget {
                         stage.label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w700,
                           color: AppColors.textPrimary,
@@ -405,7 +405,7 @@ class _KanbanColumn extends StatelessWidget {
                     Text(
                       '${tasks.length}',
                       style: AppTypography.tabular(
-                        const TextStyle(
+                        TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
                           color: AppColors.textMuted,
@@ -418,7 +418,7 @@ class _KanbanColumn extends StatelessWidget {
                         tooltip: 'Remove stage',
                         constraints: const BoxConstraints(),
                         padding: const EdgeInsets.all(6),
-                        icon: const Icon(Icons.close_rounded,
+                        icon: Icon(Icons.close_rounded,
                             size: 16, color: AppColors.textMuted),
                         onPressed: onRemoveStage,
                       ),
@@ -501,7 +501,7 @@ class _KanbanColumn extends StatelessWidget {
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(5),
                     ),
-                    child: const Row(
+                    child: Row(
                       children: [
                         Icon(Icons.add_rounded,
                             size: 17, color: AppColors.textSecondary),
@@ -567,7 +567,7 @@ class _KanbanCard extends StatelessWidget {
                       Text(
                         task.code,
                         style: AppTypography.tabular(
-                          const TextStyle(
+                          TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                             color: AppColors.textMuted,
@@ -605,7 +605,7 @@ class _KanbanCard extends StatelessWidget {
                           task.title,
                           maxLines: 3,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13.5,
                             fontWeight: FontWeight.w600,
                             color: AppColors.textPrimary,
@@ -653,7 +653,7 @@ class _KanbanCard extends StatelessWidget {
                       ),
                       child: Text(
                         task.projectCode,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10.5,
                           fontWeight: FontWeight.w700,
                           color: AppColors.primary,
@@ -672,7 +672,7 @@ class _KanbanCard extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.location_on_outlined,
+                          Icon(Icons.location_on_outlined,
                               size: 11, color: AppColors.emerald),
                           const SizedBox(width: 2),
                           Flexible(
@@ -680,7 +680,7 @@ class _KanbanCard extends StatelessWidget {
                               task.siteName!,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w600,
                                 color: AppColors.emerald,
@@ -719,13 +719,13 @@ class _KanbanCard extends StatelessWidget {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.chat_bubble_outline_rounded,
+                        Icon(Icons.chat_bubble_outline_rounded,
                             size: 12, color: AppColors.textMuted),
                         const SizedBox(width: 3),
                         Text(
                           '${task.comments.length}',
                           style: AppTypography.tabular(
-                            const TextStyle(
+                            TextStyle(
                               fontSize: 11,
                               color: AppColors.textMuted,
                             ),
@@ -737,13 +737,13 @@ class _KanbanCard extends StatelessWidget {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.attach_file_rounded,
+                        Icon(Icons.attach_file_rounded,
                             size: 12, color: AppColors.textMuted),
                         const SizedBox(width: 2),
                         Text(
                           '${task.totalAttachmentCount}',
                           style: AppTypography.tabular(
-                            const TextStyle(
+                            TextStyle(
                               fontSize: 11,
                               color: AppColors.textMuted,
                             ),

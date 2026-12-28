@@ -273,6 +273,62 @@ func (h *SiteHandler) ToggleMember(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
+func (h *SiteHandler) Patch(w http.ResponseWriter, r *http.Request) {
+	claims, _ := middleware.GetClaims(r.Context())
+	siteID := chi.URLParam(r, "siteId")
+
+	var req struct {
+		SiteName    *string    `json:"site_name"`
+		Address     *string    `json:"address"`
+		City        *string    `json:"city"`
+		State       *string    `json:"state"`
+		PostalCode  *string    `json:"postal_code"`
+		Country     *string    `json:"country"`
+		ClientName  *string    `json:"client_name"`
+		ContactInfo *string    `json:"contact_info"`
+		SiteStatus  *string    `json:"site_status"`
+		ScheduledAt *time.Time `json:"scheduled_at"`
+	}
+	if err := DecodeJSON(r, &req); err != nil {
+		WriteError(w, http.StatusBadRequest, "invalid JSON payload")
+		return
+	}
+
+	var s models.Site
+	err := h.DB.QueryRow(r.Context(), `
+		UPDATE wms.sites
+		SET site_name    = COALESCE(NULLIF(trim($2::text), ''), site_name),
+		    address      = COALESCE($3, address),
+		    city         = COALESCE($4, city),
+		    state        = COALESCE($5, state),
+		    postal_code  = COALESCE($6, postal_code),
+		    country      = COALESCE($7, country),
+		    client_name  = COALESCE($8, client_name),
+		    contact_info = COALESCE($9, contact_info),
+		    site_status  = COALESCE(NULLIF(trim($10::text), ''), site_status),
+		    scheduled_at = COALESCE($11, scheduled_at),
+		    updated_at   = now()
+		WHERE site_id = $1::uuid
+		RETURNING site_id::text, project_id::text, site_code, site_name,
+		          address, city, state, postal_code, country, latitude, longitude,
+		          client_name, contact_info, in_charge_employee_id::text,
+		          scheduled_at, site_status, created_at, updated_at
+	`, siteID, req.SiteName, req.Address, req.City, req.State, req.PostalCode,
+		req.Country, req.ClientName, req.ContactInfo, req.SiteStatus, req.ScheduledAt).Scan(
+		&s.SiteID, &s.ProjectID, &s.SiteCode, &s.SiteName,
+		&s.Address, &s.City, &s.State, &s.PostalCode, &s.Country, &s.Latitude, &s.Longitude,
+		&s.ClientName, &s.ContactInfo, &s.InChargeEmployeeID,
+		&s.ScheduledAt, &s.SiteStatus, &s.CreatedAt, &s.UpdatedAt,
+	)
+	if err != nil {
+		WriteError(w, http.StatusBadRequest, "failed to update site: "+err.Error())
+		return
+	}
+
+	LogAudit(r.Context(), h.DB, claims.UserID, "site.update", "site", s.SiteID, nil, req)
+	WriteJSON(w, http.StatusOK, s)
+}
+
 func (h *SiteHandler) CreateVisit(w http.ResponseWriter, r *http.Request) {
 	claims, _ := middleware.GetClaims(r.Context())
 	siteID := chi.URLParam(r, "siteId")

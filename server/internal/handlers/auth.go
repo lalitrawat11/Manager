@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -449,6 +450,95 @@ func (h *AuthHandler) loadRolesAndPermissions(r *http.Request, userID string) ([
 		}
 	}
 	return roles, perms, nil
+}
+
+func (h *AuthHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
+	claims, _ := middleware.GetClaims(r.Context())
+	var req struct {
+		CurrentPassword string `json:"current_password"`
+		NewPassword     string `json:"new_password"`
+	}
+	if err := DecodeJSON(r, &req); err != nil {
+		WriteError(w, http.StatusBadRequest, "invalid JSON payload")
+		return
+	}
+	if len(req.NewPassword) < 8 {
+		WriteError(w, http.StatusBadRequest, "new_password must be at least 8 characters")
+		return
+	}
+
+	var existingHash string
+	err := h.DB.QueryRow(r.Context(), `
+		SELECT password_hash FROM wms.users WHERE user_id = $1::uuid AND is_active = true
+	`, claims.UserID).Scan(&existingHash)
+	if err != nil {
+		WriteError(w, http.StatusNotFound, "user not found")
+		return
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(existingHash), []byte(req.CurrentPassword)); err != nil {
+		WriteError(w, http.StatusUnauthorized, "current password is incorrect")
+		return
+	}
+
+	newHash, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), bcrypt.DefaultCost)
+	if err != nil {
+		WriteError(w, http.StatusInternalServerError, "failed to hash password")
+		return
+	}
+
+	_, err = h.DB.Exec(r.Context(), `
+		UPDATE wms.users SET password_hash = $2, updated_at = now() WHERE user_id = $1::uuid
+	`, claims.UserID, string(newHash))
+	if err != nil {
+		WriteError(w, http.StatusInternalServerError, "failed to update password")
+		return
+	}
+	// Revoke older refresh sessions so stolen tokens cannot persist after password change.
+	_, _ = h.DB.Exec(r.Context(), `
+		UPDATE wms.user_sessions SET revoked_at = now()
+		WHERE user_id = $1::uuid AND revoked_at IS NULL
+	`, claims.UserID)
+
+	LogAudit(r.Context(), h.DB, claims.UserID, "auth.change_password", "user", claims.UserID, nil, nil)
+	WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (h *AuthHandler) AdminResetPassword(w http.ResponseWriter, r *http.Request) {
+	claims, _ := middleware.GetClaims(r.Context())
+	targetUserID := chi.URLParam(r, "userId")
+
+	var req struct {
+		NewPassword string `json:"new_password"`
+	}
+	if err := DecodeJSON(r, &req); err != nil {
+		WriteError(w, http.StatusBadRequest, "invalid JSON payload")
+		return
+	}
+	if len(req.NewPassword) < 8 {
+		WriteError(w, http.StatusBadRequest, "new_password must be at least 8 characters")
+		return
+	}
+
+	newHash, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), bcrypt.DefaultCost)
+	if err != nil {
+		WriteError(w, http.StatusInternalServerError, "failed to hash password")
+		return
+	}
+
+	tag, err := h.DB.Exec(r.Context(), `
+		UPDATE wms.users SET password_hash = $2, updated_at = now() WHERE user_id = $1::uuid
+	`, targetUserID, string(newHash))
+	if err != nil || tag.RowsAffected() == 0 {
+		WriteError(w, http.StatusNotFound, "user not found")
+		return
+	}
+	_, _ = h.DB.Exec(r.Context(), `
+		UPDATE wms.user_sessions SET revoked_at = now()
+		WHERE user_id = $1::uuid AND revoked_at IS NULL
+	`, targetUserID)
+
+	LogAudit(r.Context(), h.DB, claims.UserID, "user.reset_password", "user", targetUserID, nil, nil)
+	WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 func generateRandomHex(nBytes int) string {

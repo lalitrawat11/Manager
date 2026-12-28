@@ -387,7 +387,7 @@ class _HomePanelState extends State<HomePanel> {
                     ),
                   ),
                   const SizedBox(height: 12),
-                  const Text(
+                  Text(
                     'Visitors',
                     style: TextStyle(
                       fontSize: 12,
@@ -500,7 +500,7 @@ class _HomePanelState extends State<HomePanel> {
                         onDeleted: () =>
                             setState(() => _projectFilter = 'ALL'),
                         backgroundColor: AppColors.primarySoft,
-                        labelStyle: const TextStyle(
+                        labelStyle: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w600,
                           color: AppColors.primary,
@@ -521,7 +521,7 @@ class _HomePanelState extends State<HomePanel> {
                             borderRadius: BorderRadius.circular(5),
                             border: Border.all(color: AppColors.border),
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.dashboard_customize_outlined,
                             size: 18,
                             color: AppColors.textPrimary,
@@ -580,7 +580,7 @@ class _HomePanelState extends State<HomePanel> {
                             onDeleted: () =>
                                 setState(() => _projectFilter = 'ALL'),
                             backgroundColor: AppColors.primarySoft,
-                            labelStyle: const TextStyle(
+                            labelStyle: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                               color: AppColors.primary,
@@ -650,7 +650,7 @@ class _HomePanelState extends State<HomePanel> {
                                   borderRadius: BorderRadius.circular(5),
                                   border: Border.all(color: AppColors.border),
                                 ),
-                                child: const Icon(
+                                child: Icon(
                                   Icons.dashboard_customize_outlined,
                                   size: 18,
                                   color: AppColors.textPrimary,
@@ -900,7 +900,7 @@ class _HomePanelState extends State<HomePanel> {
                         Text(
                           '${tasks.length}',
                           style: AppTypography.tabular(
-                            const TextStyle(
+                            TextStyle(
                               fontSize: 28,
                               fontWeight: FontWeight.w700,
                               color: AppColors.textPrimary,
@@ -909,7 +909,7 @@ class _HomePanelState extends State<HomePanel> {
                           ),
                         ),
                         const SizedBox(height: 2),
-                        const Text(
+                        Text(
                           'Total work items',
                           style: TextStyle(
                             fontSize: 12,
@@ -959,7 +959,7 @@ class _HomePanelState extends State<HomePanel> {
                               child: Text(
                                 '${s.label}: ${s.count}',
                                 style: AppTypography.tabular(
-                                  const TextStyle(
+                                  TextStyle(
                                     fontSize: 12.5,
                                     color: AppColors.textPrimary,
                                   ),
@@ -1030,7 +1030,7 @@ class _HomePanelState extends State<HomePanel> {
       subtitle: 'Stay up to date with what\'s happening across the workspace.',
       height: 310,
       child: recent.isEmpty
-          ? const Center(
+          ? Center(
               child: Text(
                 'No recent activity yet.',
                 style: TextStyle(fontSize: 13, color: AppColors.textMuted),
@@ -1064,7 +1064,7 @@ class _HomePanelState extends State<HomePanel> {
                         backgroundColor: AppColors.primarySoft,
                         child: Text(
                           initials,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w700,
                             color: AppColors.primary,
@@ -1083,7 +1083,7 @@ class _HomePanelState extends State<HomePanel> {
                               children: [
                                 Text(
                                   a.actor,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w600,
                                     color: AppColors.primary,
@@ -1091,7 +1091,7 @@ class _HomePanelState extends State<HomePanel> {
                                 ),
                                 Text(
                                   a.verb,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12.5,
                                     color: AppColors.textSecondary,
                                   ),
@@ -1100,7 +1100,7 @@ class _HomePanelState extends State<HomePanel> {
                                   '${a.code}: ${a.title}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w600,
                                     color: AppColors.textPrimary,
@@ -1116,7 +1116,7 @@ class _HomePanelState extends State<HomePanel> {
                                   ),
                                   child: Text(
                                     a.statusLabel,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 9.5,
                                       fontWeight: FontWeight.w700,
                                       color: AppColors.textSecondary,
@@ -1129,7 +1129,7 @@ class _HomePanelState extends State<HomePanel> {
                             Text(
                               formatCommentTimestamp(a.timestamp),
                               style: AppTypography.tabular(
-                                const TextStyle(
+                                TextStyle(
                                   fontSize: 11,
                                   color: AppColors.textMuted,
                                 ),
@@ -1150,7 +1150,7 @@ class _HomePanelState extends State<HomePanel> {
                                   a.quote!,
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12,
                                     color: AppColors.textSecondary,
                                   ),
@@ -1201,7 +1201,7 @@ class _HomePanelState extends State<HomePanel> {
                     Text(
                       '${e.value}',
                       style: AppTypography.tabular(
-                        const TextStyle(
+                        TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
                           color: AppColors.textSecondary,
@@ -1229,7 +1229,7 @@ class _HomePanelState extends State<HomePanel> {
                     const SizedBox(height: 8),
                     Text(
                       e.key.label,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: AppColors.textSecondary,
@@ -1289,7 +1289,7 @@ class _HomePanelState extends State<HomePanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Row(
+          Row(
             children: [
               SizedBox(
                 width: 130,
@@ -1331,7 +1331,7 @@ class _HomePanelState extends State<HomePanel> {
                           child: Text(
                             r.label,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w500,
                               color: AppColors.textPrimary,
@@ -1428,7 +1428,7 @@ class _HomePanelState extends State<HomePanel> {
             overdueOnly: false,
           ),
           child: dueTasks.isEmpty
-              ? const Padding(
+              ? Padding(
                   padding: EdgeInsets.symmetric(vertical: 14),
                   child: Text(
                     'No overdue or due-today tasks. You are caught up.',
@@ -1449,7 +1449,7 @@ class _HomePanelState extends State<HomePanel> {
                               child: Text(
                                 t.code,
                                 style: AppTypography.tabular(
-                                  const TextStyle(
+                                  TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w700,
                                     color: AppColors.primary,
@@ -1493,7 +1493,7 @@ class _HomePanelState extends State<HomePanel> {
           title: 'Upcoming Site Visits (${upcomingVisits.length})',
           subtitle: 'Scheduled field visits starting today.',
           child: upcomingVisits.isEmpty
-              ? const Padding(
+              ? Padding(
                   padding: EdgeInsets.symmetric(vertical: 14),
                   child: Text(
                     'No upcoming site visits scheduled.',
@@ -1610,7 +1610,7 @@ class _SummaryStatCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTypography.tabular(
-                        const TextStyle(
+                        TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
                           color: AppColors.textPrimary,
@@ -1622,7 +1622,7 @@ class _SummaryStatCard extends StatelessWidget {
                       subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         color: AppColors.textMuted,
                       ),
@@ -1670,7 +1670,7 @@ class _SummaryCardShell extends StatelessWidget {
         children: [
           Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w700,
               color: AppColors.textPrimary,
@@ -1682,7 +1682,7 @@ class _SummaryCardShell extends StatelessWidget {
             children: [
               Text(
                 subtitle,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12.5,
                   color: AppColors.textSecondary,
                 ),
@@ -1692,7 +1692,7 @@ class _SummaryCardShell extends StatelessWidget {
                   onTap: onLinkTap,
                   child: Text(
                     linkLabel!,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
                       color: AppColors.primary,

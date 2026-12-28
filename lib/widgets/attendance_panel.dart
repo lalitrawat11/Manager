@@ -95,7 +95,7 @@ class AttendancePanel extends StatelessWidget {
                               child: Text(
                                 formatShortDate(log.attendanceDate),
                                 style: AppTypography.tabular(
-                                  const TextStyle(
+                                  TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w500,
                                     color: AppColors.textPrimary,
@@ -113,7 +113,7 @@ class AttendancePanel extends StatelessWidget {
                                       log.employeeName,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 13.5,
                                         fontWeight: FontWeight.w600,
                                         color: AppColors.textPrimary,
@@ -124,7 +124,7 @@ class AttendancePanel extends StatelessWidget {
                                         log.note!,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 12,
                                           color: AppColors.textMuted,
                                         ),
@@ -139,7 +139,7 @@ class AttendancePanel extends StatelessWidget {
                                 child: Text(
                                   formatTimeHm(log.punchInAt),
                                   style: AppTypography.tabular(
-                                    const TextStyle(
+                                    TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,
                                       color: AppColors.emerald,
@@ -168,7 +168,7 @@ class AttendancePanel extends StatelessWidget {
                               child: Text(
                                 formatDurationHms(log.workedDuration),
                                 style: AppTypography.tabular(
-                                  const TextStyle(
+                                  TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w600,
                                     color: AppColors.textPrimary,
@@ -206,7 +206,7 @@ class AttendancePanel extends StatelessWidget {
                                 width: 76,
                                 child: Text(
                                   log.source.toUpperCase(),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w500,
                                     color: AppColors.textMuted,
@@ -218,7 +218,7 @@ class AttendancePanel extends StatelessWidget {
                                 child: Text(
                                   log.ipAddress,
                                   style: AppTypography.tabular(
-                                    const TextStyle(
+                                    TextStyle(
                                       fontSize: 12.5,
                                       color: AppColors.textSecondary,
                                     ),

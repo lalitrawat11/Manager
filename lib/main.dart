@@ -50,37 +50,48 @@ class _WorkOpsAppState extends State<WorkOpsApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'WorkOps — Work & Site Management',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        FlutterQuillLocalizations.delegate,
-      ],
-      supportedLocales: const [
-        Locale('en'),
-      ],
-      home: _restoring
-          ? const Scaffold(
-              backgroundColor: AppColors.pageBg,
-              body: Center(child: CircularProgressIndicator()),
-            )
-          : _session != null
-              ? DashboardShell(
-                  apiClient: _apiClient,
-                  session: _session,
-                  onSignOut: _signOut,
-                )
-              : _offlineDemo
-                  ? DashboardShell(onSignOut: _signOut)
-                  : LoginScreen(
-                      apiClient: _apiClient,
-                      onLoggedIn: (s) => setState(() => _session = s),
-                      onContinueOfflineDemo: () =>
-                          setState(() => _offlineDemo = true),
-                    ),
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: appThemeMode,
+      builder: (context, mode, _) {
+        AppColors.isDark = mode == ThemeMode.dark;
+        return MaterialApp(
+          title: 'WorkOps — Work & Site Management',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light(),
+          darkTheme: AppTheme.dark(),
+          themeMode: mode,
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            FlutterQuillLocalizations.delegate,
+          ],
+          supportedLocales: const [
+            Locale('en'),
+          ],
+          home: KeyedSubtree(
+            key: ValueKey(mode),
+            child: _restoring
+                ? Scaffold(
+                    backgroundColor: AppColors.pageBg,
+                    body: const Center(child: CircularProgressIndicator()),
+                  )
+                : _session != null
+                    ? DashboardShell(
+                        apiClient: _apiClient,
+                        session: _session,
+                        onSignOut: _signOut,
+                      )
+                    : _offlineDemo
+                        ? DashboardShell(onSignOut: _signOut)
+                        : LoginScreen(
+                            apiClient: _apiClient,
+                            onLoggedIn: (s) => setState(() => _session = s),
+                            onContinueOfflineDemo: () =>
+                                setState(() => _offlineDemo = true),
+                          ),
+          ),
+        );
+      },
     );
   }
 }

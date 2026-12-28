@@ -427,7 +427,7 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
   @override
   Widget build(BuildContext context) {
     if (widget.apiClient == null) {
-      return const Center(
+      return Center(
         child: Padding(
           padding: EdgeInsets.all(24),
           child: Text(
@@ -552,20 +552,243 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
     );
   }
 
+  Future<void> _showEditEmployeeDialog(Map<String, dynamic> emp) async {
+    final firstCtrl =
+        TextEditingController(text: (emp['first_name'] as String?) ?? '');
+    final lastCtrl =
+        TextEditingController(text: (emp['last_name'] as String?) ?? '');
+    final emailCtrl =
+        TextEditingController(text: (emp['email'] as String?) ?? '');
+    final phoneCtrl =
+        TextEditingController(text: (emp['phone'] as String?) ?? '');
+    final desigCtrl =
+        TextEditingController(text: (emp['designation'] as String?) ?? '');
+    var deptId = emp['department_id'] as String?;
+    var isActive = (emp['is_active'] as bool?) ?? true;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+          title: Text('Edit Employee (${emp['employee_code'] ?? ''})'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: firstCtrl,
+                          decoration:
+                              const InputDecoration(labelText: 'First Name *'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: lastCtrl,
+                          decoration:
+                              const InputDecoration(labelText: 'Last Name'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: emailCtrl,
+                    decoration: const InputDecoration(labelText: 'Email'),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: phoneCtrl,
+                          decoration: const InputDecoration(labelText: 'Phone'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: desigCtrl,
+                          decoration:
+                              const InputDecoration(labelText: 'Designation'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String?>(
+                    initialValue: _departments
+                            .any((d) => d['department_id'] == deptId)
+                        ? deptId
+                        : null,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Department'),
+                    items: [
+                      const DropdownMenuItem<String?>(
+                          value: null, child: Text('None')),
+                      ..._departments.map((d) => DropdownMenuItem<String?>(
+                            value: d['department_id'] as String,
+                            child: Text(
+                                (d['department_name'] as String?) ?? ''),
+                          )),
+                    ],
+                    onChanged: (v) => setDialogState(() => deptId = v),
+                  ),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Active employee',
+                        style: TextStyle(fontSize: 13)),
+                    value: isActive,
+                    onChanged: (v) => setDialogState(() => isActive = v),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (firstCtrl.text.trim().isEmpty) return;
+                Navigator.of(ctx).pop(true);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (ok == true && widget.apiClient != null) {
+      try {
+        await widget.apiClient!.updateEmployee(
+          emp['employee_id'] as String,
+          {
+            'first_name': firstCtrl.text.trim(),
+            'last_name': lastCtrl.text.trim(),
+            'email': emailCtrl.text.trim(),
+            'phone': phoneCtrl.text.trim(),
+            'designation': desigCtrl.text.trim(),
+            'department_id': deptId ?? '',
+            'is_active': isActive,
+          },
+        );
+        await _load();
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Update employee failed: $e')));
+        }
+      }
+    }
+    firstCtrl.dispose();
+    lastCtrl.dispose();
+    emailCtrl.dispose();
+    phoneCtrl.dispose();
+    desigCtrl.dispose();
+  }
+
+  Future<void> _showResetPasswordDialog(Map<String, dynamic> user) async {
+    final passCtrl = TextEditingController();
+    String? error;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+          title: Text('Reset Password (${user['username']})'),
+          content: SizedBox(
+            width: 360,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: passCtrl,
+                  obscureText: true,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    labelText: 'New Password *',
+                    hintText: 'Minimum 8 characters',
+                  ),
+                ),
+                if (error != null) ...[
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(error!,
+                        style: TextStyle(
+                            fontSize: 12, color: AppColors.alertRed)),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            OutlinedButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (passCtrl.text.length < 8) {
+                  setDialogState(
+                      () => error = 'Password must be at least 8 characters.');
+                  return;
+                }
+                Navigator.of(ctx).pop(true);
+              },
+              child: const Text('Reset'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok == true && widget.apiClient != null) {
+      try {
+        await widget.apiClient!.adminResetPassword(
+          userId: user['user_id'] as String,
+          newPassword: passCtrl.text,
+        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Password reset for ${user['username']}.')),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text('Reset failed: $e')));
+        }
+      }
+    }
+    passCtrl.dispose();
+  }
+
   Widget _buildEmployeesList() {
     return _ListBox(
       emptyText: 'No employees found.',
       children: _employees.map((e) {
         final name = '${e['first_name'] ?? ''} ${e['last_name'] ?? ''}'.trim();
+        final active = (e['is_active'] as bool?) ?? true;
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(
             children: [
               SizedBox(
-                width: 90,
+                width: 84,
                 child: Text(
                   (e['employee_code'] as String?) ?? '',
-                  style: AppTypography.tabular(const TextStyle(
+                  style: AppTypography.tabular(TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
                     color: AppColors.primary,
@@ -574,20 +797,49 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
               ),
               Expanded(
                 flex: 3,
-                child: Text(
-                  name,
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
-                  ),
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        name,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: active
+                              ? AppColors.textPrimary
+                              : AppColors.textMuted,
+                        ),
+                      ),
+                    ),
+                    if (!active) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 5, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AppColors.alertRedTint,
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                        child: Text(
+                          'INACTIVE',
+                          style: TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.alertRed,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
               Expanded(
                 flex: 2,
                 child: Text(
                   (e['designation'] as String?) ?? '-',
-                  style: const TextStyle(
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
                     fontSize: 12.5,
                     color: AppColors.textSecondary,
                   ),
@@ -598,12 +850,20 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
                 child: Text(
                   (e['email'] as String?) ?? '-',
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
                     color: AppColors.textMuted,
                   ),
                 ),
               ),
+              if (_canManageUsers)
+                IconButton(
+                  tooltip: 'Edit employee',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => _showEditEmployeeDialog(e),
+                  icon: Icon(Icons.edit_outlined,
+                      size: 16, color: AppColors.textSecondary),
+                ),
             ],
           ),
         );
@@ -616,6 +876,7 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
       emptyText: 'No users found.',
       children: _users.map((u) {
         final roles = List<String>.from((u['roles'] as List?) ?? const []);
+        final isActive = (u['is_active'] as bool?) ?? true;
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Row(
@@ -625,17 +886,46 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      (u['full_name'] as String?) ?? '',
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
-                      ),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            (u['full_name'] as String?) ?? '',
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: isActive
+                                  ? AppColors.textPrimary
+                                  : AppColors.textMuted,
+                            ),
+                          ),
+                        ),
+                        if (!isActive) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 5, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: AppColors.alertRedTint,
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: Text(
+                              'DISABLED',
+                              style: TextStyle(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.alertRed,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     Text(
                       '${u['username']} · ${u['email']}',
-                      style: const TextStyle(
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
                         fontSize: 12,
                         color: AppColors.textMuted,
                       ),
@@ -656,7 +946,7 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
                         ),
                         child: Text(
                           r.toUpperCase(),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w700,
                             color: AppColors.primary,
@@ -666,6 +956,61 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
                     )
                     .toList(),
               ),
+              if (_canManageUsers)
+                PopupMenuButton<String>(
+                  tooltip: 'Manage user',
+                  onSelected: (action) async {
+                    if (action == 'reset_password') {
+                      await _showResetPasswordDialog(u);
+                    } else if (action == 'toggle_active') {
+                      await widget.apiClient!.updateUser(
+                        userId: u['user_id'] as String,
+                        isActive: !isActive,
+                      );
+                      await _load();
+                    } else if (action.startsWith('role:')) {
+                      await widget.apiClient!.updateUser(
+                        userId: u['user_id'] as String,
+                        role: action.substring(5),
+                      );
+                      await _load();
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(
+                      value: 'reset_password',
+                      child: Text('Reset password'),
+                    ),
+                    const PopupMenuDivider(),
+                    const PopupMenuItem(
+                      value: 'role:admin',
+                      child: Text('Set role: Admin'),
+                    ),
+                    const PopupMenuItem(
+                      value: 'role:manager',
+                      child: Text('Set role: Manager'),
+                    ),
+                    const PopupMenuItem(
+                      value: 'role:employee',
+                      child: Text('Set role: Employee'),
+                    ),
+                    const PopupMenuDivider(),
+                    PopupMenuItem(
+                      value: 'toggle_active',
+                      child: Text(
+                        isActive ? 'Disable login' : 'Re-enable login',
+                        style: TextStyle(
+                          color: isActive
+                              ? AppColors.alertRed
+                              : AppColors.emerald,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                  icon: Icon(Icons.more_vert_rounded,
+                      size: 18, color: AppColors.textSecondary),
+                ),
             ],
           ),
         );
@@ -687,7 +1032,7 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
                   children: [
                     Text(
                       (d['department_name'] as String?) ?? '',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w600,
                         color: AppColors.textPrimary,
@@ -696,7 +1041,7 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
                     if (d['description'] != null)
                       Text(
                         d['description'] as String,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           color: AppColors.textMuted,
                         ),
@@ -706,7 +1051,7 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
               ),
               Text(
                 '${d['employee_count'] ?? 0} members',
-                style: AppTypography.tabular(const TextStyle(
+                style: AppTypography.tabular(TextStyle(
                   fontSize: 12,
                   color: AppColors.textSecondary,
                 )),
@@ -736,7 +1081,7 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
                 ),
                 child: Text(
                   (a['action'] as String?) ?? '',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w700,
                     color: AppColors.textPrimary,
@@ -747,7 +1092,7 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
               Expanded(
                 child: Text(
                   'by ${a['actor']} · ${a['entity_type']}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
                     color: AppColors.textSecondary,
                   ),
@@ -756,7 +1101,7 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
               if (ts != null)
                 Text(
                   formatFullDateTime(ts.toLocal()),
-                  style: AppTypography.tabular(const TextStyle(
+                  style: AppTypography.tabular(TextStyle(
                     fontSize: 11.5,
                     color: AppColors.textMuted,
                   )),
@@ -788,7 +1133,7 @@ class _ListBox extends StatelessWidget {
               padding: const EdgeInsets.all(24),
               child: Text(
                 emptyText,
-                style: const TextStyle(color: AppColors.textSecondary),
+                style: TextStyle(color: AppColors.textSecondary),
               ),
             )
           : Column(

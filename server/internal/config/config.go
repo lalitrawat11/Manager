@@ -2,11 +2,14 @@ package config
 
 import (
 	"bufio"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 )
+
+const DefaultDevJWTSecret = "dev-insecure-secret-change-in-production"
 
 type Config struct {
 	Port            string
@@ -40,13 +43,28 @@ func Load() Config {
 		Port:            getEnv("PORT", "8080"),
 		Env:             getEnv("ENV", "development"),
 		DatabaseURL:     getEnv("DATABASE_URL", "postgres://postgres:postgres@localhost:5432/workops?sslmode=disable"),
-		JWTSecret:       getEnv("JWT_SECRET", "dev-insecure-secret-change-in-production"),
+		JWTSecret:       getEnv("JWT_SECRET", DefaultDevJWTSecret),
 		AccessTokenTTL:  time.Duration(accessMin) * time.Minute,
 		RefreshTokenTTL: time.Duration(refreshDays) * 24 * time.Hour,
 		CORSOrigins:     origins,
 		UploadDir:       getEnv("UPLOAD_DIR", "./uploads"),
 		MaxUploadBytes:  int64(maxUploadMB) * 1024 * 1024,
 	}
+}
+
+// Validate enforces strict security invariants when running in production.
+func (c Config) Validate() error {
+	if strings.EqualFold(c.Env, "production") {
+		if c.JWTSecret == "" || c.JWTSecret == DefaultDevJWTSecret || len(c.JWTSecret) < 32 {
+			return fmt.Errorf("JWT_SECRET must be set to a strong secret (>= 32 chars) in production")
+		}
+		for _, o := range c.CORSOrigins {
+			if o == "*" {
+				return fmt.Errorf("CORS_ORIGINS cannot contain wildcard '*' in production")
+			}
+		}
+	}
+	return nil
 }
 
 func getEnv(key, fallback string) string {

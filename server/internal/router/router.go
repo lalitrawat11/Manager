@@ -43,21 +43,26 @@ func New(pool *pgxpool.Pool, cfg config.Config) http.Handler {
 	})
 
 	r.Route("/api/v1", func(api chi.Router) {
-		// Public auth endpoints
-		api.Post("/auth/login", authH.Login)
+		// Public auth endpoints (rate limited per IP)
+		authLimit := middleware.RateLimitByIP(12, time.Minute)
+		api.With(authLimit).Post("/auth/login", authH.Login)
 		api.Post("/auth/refresh", authH.Refresh)
 		api.Post("/auth/logout", authH.Logout)
-		api.Post("/auth/register", authH.Register) // Bootstrap first admin only; otherwise requires auth
+		api.With(authLimit).Post("/auth/register", authH.Register) // Bootstrap first admin only; otherwise requires auth
 
 		// Protected endpoints
 		api.Group(func(priv chi.Router) {
 			priv.Use(middleware.Authenticate(cfg.JWTSecret))
 
 			priv.Get("/auth/me", authH.Me)
+			priv.Post("/auth/change-password", authH.ChangePassword)
 			priv.With(middleware.RequirePermission("users.manage")).Get("/users", adminH.ListUsers)
 			priv.With(middleware.RequirePermission("users.manage")).Post("/users", authH.Register)
+			priv.With(middleware.RequirePermission("users.manage")).Patch("/users/{userId}", adminH.UpdateUser)
+			priv.With(middleware.RequirePermission("users.manage")).Post("/users/{userId}/reset-password", authH.AdminResetPassword)
 			priv.Get("/employees", authH.ListEmployees)
 			priv.With(middleware.RequirePermission("users.manage")).Post("/employees", adminH.CreateEmployee)
+			priv.With(middleware.RequirePermission("users.manage")).Patch("/employees/{employeeId}", adminH.UpdateEmployee)
 			priv.Get("/departments", adminH.ListDepartments)
 			priv.With(middleware.RequirePermission("users.manage")).Post("/departments", adminH.CreateDepartment)
 			priv.With(middleware.RequirePermission("users.manage")).Get("/audit-logs", adminH.ListAuditLogs)
@@ -73,11 +78,13 @@ func New(pool *pgxpool.Pool, cfg config.Config) http.Handler {
 			// Projects
 			priv.With(middleware.RequirePermission("projects.read")).Get("/projects", projH.List)
 			priv.With(middleware.RequirePermission("projects.write")).Post("/projects", projH.Create)
+			priv.With(middleware.RequirePermission("projects.write")).Patch("/projects/{projectId}", projH.Patch)
 			priv.With(middleware.RequirePermission("projects.write")).Post("/projects/{projectId}/members", projH.ToggleMember)
 
 			// Sites & Visits
 			priv.With(middleware.RequirePermission("sites.read")).Get("/sites", siteH.List)
 			priv.With(middleware.RequirePermission("sites.write")).Post("/sites", siteH.Create)
+			priv.With(middleware.RequirePermission("sites.write")).Patch("/sites/{siteId}", siteH.Patch)
 			priv.With(middleware.RequirePermission("sites.write")).Post("/sites/{siteId}/members", siteH.ToggleMember)
 			priv.With(middleware.RequirePermission("sites.read")).Get("/sites/{siteId}/visits", siteH.ListVisits)
 			priv.With(middleware.RequirePermission("tasks.write")).Post("/sites/{siteId}/visits", siteH.CreateVisit)

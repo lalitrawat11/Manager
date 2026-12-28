@@ -32,6 +32,7 @@ class TaskDetailPanel extends StatefulWidget {
     this.backLabel = 'Tasks',
     this.currentUserName = 'User',
     this.currentUserInitials = 'U',
+    this.isModal = false,
   });
 
   final WorkTask task;
@@ -60,6 +61,7 @@ class TaskDetailPanel extends StatefulWidget {
   final String backLabel;
   final String currentUserName;
   final String currentUserInitials;
+  final bool isModal;
 
   @override
   State<TaskDetailPanel> createState() => _TaskDetailPanelState();
@@ -92,9 +94,17 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
     super.dispose();
   }
 
-  void _openNewCommentComposer() {
+  void _openNewCommentComposer({String? initialText}) {
     _composerController?.dispose();
-    _composerController = QuillController.basic();
+    if (initialText != null && initialText.isNotEmpty) {
+      final doc = Document()..insert(0, initialText);
+      _composerController = QuillController(
+        document: doc,
+        selection: TextSelection.collapsed(offset: initialText.length),
+      );
+    } else {
+      _composerController = QuillController.basic();
+    }
     setState(() {
       _editingCommentId = null;
       _replyingTo = null;
@@ -227,16 +237,19 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
     final task = widget.task;
     final isWide = MediaQuery.sizeOf(context).width >= 900;
 
-    return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Breadcrumb bar (Linear / Jira full issue page header)
-            Container(
-              color: AppColors.surface,
-              padding: EdgeInsets.symmetric(
-                  horizontal: isWide ? 24 : 14, vertical: 10),
-              child: Row(
-                children: [
+    return Container(
+      color: AppColors.surface,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Breadcrumb bar (Jira modal / issue header)
+          Container(
+            color: AppColors.surface,
+            padding: EdgeInsets.fromLTRB(
+                isWide ? 22 : 14, 10, isWide ? 12 : 10, 10),
+            child: Row(
+              children: [
+                if (!widget.isModal) ...[
                   TextButton.icon(
                     onPressed: widget.onBack,
                     style: TextButton.styleFrom(
@@ -247,114 +260,116 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                     icon: const Icon(Icons.arrow_back_rounded, size: 17),
                     label: Text(widget.backLabel),
                   ),
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.symmetric(horizontal: 4),
-                    child: Text('/',
-                        style: TextStyle(color: AppColors.textMuted)),
+                    child:
+                        Text('/', style: TextStyle(color: AppColors.textMuted)),
                   ),
-                  Text(
-                    task.projectCode,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textSecondary,
+                ] else ...[
+                  Container(
+                    width: 20,
+                    height: 20,
+                    decoration: BoxDecoration(
+                      color: AppColors.primarySoft,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Icon(
+                      Icons.check_box_outlined,
+                      size: 14,
+                      color: AppColors.primary,
                     ),
                   ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 4),
-                    child: Text('/',
-                        style: TextStyle(color: AppColors.textMuted)),
+                  const SizedBox(width: 8),
+                ],
+                Text(
+                  task.projectCode,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
                   ),
-                  Text(
-                    task.code,
-                    style: AppTypography.tabular(
-                      const TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary,
-                      ),
+                ),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 5),
+                  child:
+                      Text('/', style: TextStyle(color: AppColors.textMuted)),
+                ),
+                Text(
+                  task.code,
+                  style: AppTypography.tabular(
+                    TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primary,
                     ),
                   ),
-                  const Spacer(),
-                  if (isWide)
-                    Text(
+                ),
+                const Spacer(),
+                if (isWide)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Text(
                       'Updated ${formatFullDateTime(task.updatedAt)} · v${task.version}',
                       style: AppTypography.tabular(
-                        const TextStyle(
+                        TextStyle(
                           fontSize: 12,
                           color: AppColors.textMuted,
                         ),
                       ),
                     ),
-                ],
-              ),
+                  ),
+                if (widget.isModal)
+                  IconButton(
+                    tooltip: 'Close',
+                    onPressed: widget.onBack,
+                    icon: Icon(Icons.close_rounded,
+                        size: 20, color: AppColors.textSecondary),
+                  ),
+              ],
             ),
-            const Divider(),
+          ),
+          const Divider(height: 1),
 
-            // Full Issue Page Body
-            Expanded(
-              child: isWide
-                  ? Row(
+          // Full Issue / Modal Body
+          Expanded(
+            child: isWide
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Left main column: Title, Description, Subtasks, Activity/Comments
+                      Expanded(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 28, vertical: 22),
+                          child: _buildMainContent(task),
+                        ),
+                      ),
+                      const VerticalDivider(width: 1),
+                      // Right Properties Sidebar
+                      SizedBox(
+                        width: 340,
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(20),
+                          child: _buildPropertiesSidebar(task),
+                        ),
+                      ),
+                    ],
+                  )
+                : SingleChildScrollView(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // Left main column: Title, Description, Attachments, Rich-Text Comments
-                        Expanded(
-                          child: SingleChildScrollView(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 32, vertical: 24),
-                            child: Center(
-                              child: ConstrainedBox(
-                                constraints:
-                                    const BoxConstraints(maxWidth: 780),
-                                child: _buildMainContent(task),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const VerticalDivider(width: 1),
-                        // Right Properties Sidebar (People working on it, Status, Dates & Time)
-                        SizedBox(
-                          width: 320,
-                          child: Container(
-                            color: AppColors.surface,
-                            child: SingleChildScrollView(
-                              padding: const EdgeInsets.all(20),
-                              child: _buildPropertiesSidebar(task),
-                            ),
-                          ),
-                        ),
+                        _buildMainContent(task),
+                        const SizedBox(height: 20),
+                        _buildPropertiesSidebar(task),
                       ],
-                    )
-                  : SingleChildScrollView(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: AppColors.surface,
-                              borderRadius: BorderRadius.circular(5),
-                              border: Border.all(color: AppColors.border),
-                            ),
-                            child: _buildMainContent(task),
-                          ),
-                          const SizedBox(height: 14),
-                          Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: AppColors.surface,
-                              borderRadius: BorderRadius.circular(5),
-                              border: Border.all(color: AppColors.border),
-                            ),
-                            child: _buildPropertiesSidebar(task),
-                          ),
-                        ],
-                      ),
                     ),
-            ),
-          ],
-        );
+                  ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildMainContent(WorkTask task) {
@@ -365,7 +380,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
         SelectionArea(
           child: Text(
             task.title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w700,
               color: AppColors.textPrimary,
@@ -376,8 +391,8 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
         ),
         const SizedBox(height: 20),
 
-        // Description
-        const Text(
+        // Description (subtle tinted block, Jira style)
+        Text(
           'Description',
           style: TextStyle(
             fontSize: 13.5,
@@ -387,19 +402,23 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
         ),
         const SizedBox(height: 8),
         Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: AppColors.surfaceSubtle,
             borderRadius: BorderRadius.circular(5),
             border: Border.all(color: AppColors.border),
           ),
           child: SelectionArea(
             child: Text(
-              task.description,
-              style: const TextStyle(
-                fontSize: 14,
-                color: AppColors.textPrimary,
-                height: 1.55,
+              task.description.trim().isEmpty
+                  ? 'No description provided.'
+                  : task.description,
+              style: TextStyle(
+                fontSize: 13.5,
+                color: task.description.trim().isEmpty
+                    ? AppColors.textMuted
+                    : AppColors.textPrimary,
+                height: 1.5,
               ),
             ),
           ),
@@ -408,7 +427,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
           const SizedBox(height: 18),
           Text(
             'Subtasks (${widget.subtasks.length})',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13.5,
               fontWeight: FontWeight.w700,
               color: AppColors.textPrimary,
@@ -439,7 +458,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                             Text(
                               sub.code,
                               style: AppTypography.tabular(
-                                const TextStyle(
+                                TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.primary,
@@ -452,7 +471,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                                 sub.title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 13,
                                   color: AppColors.textPrimary,
                                 ),
@@ -476,51 +495,116 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
         const Divider(),
         const SizedBox(height: 18),
 
-        // Jira Activity / Comments Section (attachments live on comments)
+        // Jira Activity / Comments Section (subtle-but-defined bordered box)
         Text(
-          'Comments (${task.comments.length})',
-          style: const TextStyle(
-            fontSize: 14.5,
+          'Activity',
+          style: TextStyle(
+            fontSize: 14,
             fontWeight: FontWeight.w700,
             color: AppColors.textPrimary,
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: AppColors.primarySoft,
+                borderRadius: BorderRadius.circular(5),
+                border: Border.all(
+                    color: AppColors.primary.withValues(alpha: 0.35)),
+              ),
+              child: Text(
+                'Comments (${task.comments.length})',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primary,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
 
         if (!_isComposerOpen)
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleAvatar(
-                radius: 16,
-                backgroundColor: AppColors.primary,
-                child: Text(
-                  widget.currentUserInitials,
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: CircleAvatar(
+                  radius: 15,
+                  backgroundColor: AppColors.primary,
+                  child: Text(
+                    widget.currentUserInitials,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: InkWell(
-                  onTap: _openNewCommentComposer,
+                  onTap: () => _openNewCommentComposer(),
                   borderRadius: BorderRadius.circular(5),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 12),
+                    padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: AppColors.surface,
                       borderRadius: BorderRadius.circular(5),
-                      border: Border.all(color: AppColors.borderStrong),
+                      border: Border.all(color: AppColors.border),
                     ),
-                    child: const Text(
-                      'Add a comment...',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        color: AppColors.textMuted,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Add a comment...',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            for (final prompt in const [
+                              'Who is working on this...?',
+                              'Can I get more info...?',
+                              'Status update...',
+                            ])
+                              InkWell(
+                                onTap: () => _openNewCommentComposer(
+                                    initialText: '$prompt '),
+                                borderRadius: BorderRadius.circular(5),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.surfaceSubtle,
+                                    borderRadius: BorderRadius.circular(5),
+                                    border:
+                                        Border.all(color: AppColors.border),
+                                  ),
+                                  child: Text(
+                                    prompt,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w500,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -533,7 +617,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
         const SizedBox(height: 18),
 
         if (task.comments.isEmpty)
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(vertical: 12),
             child: Text(
               'No comments yet. Click "Add a comment..." above to start the thread.',
@@ -550,20 +634,9 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          'DETAILS',
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            color: AppColors.textMuted,
-            letterSpacing: 0.6,
-          ),
-        ),
-        const SizedBox(height: 14),
-
-        // Status
-        _SidebarPropRow(
-          label: 'Status',
+        // Top Status dropdown pill (Jira style)
+        Align(
+          alignment: Alignment.centerLeft,
           child: PopupMenuButton<TaskStatus>(
             tooltip: 'Change status',
             onSelected: widget.onStatusChanged,
@@ -579,7 +652,35 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
             child: JiraStatusLozenge(status: task.status, showCaret: true),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
+
+        // Subtle-but-defined bordered Details card
+        Container(
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(5),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(14, 11, 14, 10),
+                child: Text(
+                  'Details',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              const Divider(height: 1),
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
 
         // Priority
         _SidebarPropRow(
@@ -647,7 +748,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                 '${task.projectCode} · ${task.projectName}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: AppColors.primary,
@@ -675,7 +776,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.location_on_outlined,
+                        Icon(Icons.location_on_outlined,
                             size: 13, color: AppColors.emerald),
                         const SizedBox(width: 4),
                         Flexible(
@@ -683,7 +784,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                             task.siteName!,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                               color: AppColors.emerald,
@@ -701,7 +802,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                     color: AppColors.surfaceSubtle,
                     borderRadius: BorderRadius.circular(5),
                   ),
-                  child: const Text(
+                  child: Text(
                     'In-house (No site)',
                     style: TextStyle(
                       fontSize: 12,
@@ -722,7 +823,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
             Expanded(
               child: Text(
                 'PEOPLE WORKING (${task.collaborators.length})',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
                   color: AppColors.textMuted,
@@ -761,7 +862,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                   ),
                 );
               }).toList(),
-              child: const Padding(
+              child: Padding(
                 padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -785,7 +886,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
         ),
         const SizedBox(height: 10),
         if (task.collaborators.isEmpty)
-          const Text(
+          Text(
             'Unassigned',
             style: TextStyle(fontSize: 13, color: AppColors.textMuted),
           )
@@ -819,7 +920,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                           member.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
                             color: AppColors.textPrimary,
@@ -831,7 +932,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                               : member.role,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11.5,
                             color: AppColors.textMuted,
                           ),
@@ -849,7 +950,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
         const SizedBox(height: 16),
 
         // Dates & Time Section
-        const Text(
+        Text(
           'DATES & TIME',
           style: TextStyle(
             fontSize: 11,
@@ -874,6 +975,12 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
           label: 'Last updated',
           value: formatFullDateTime(task.updatedAt),
         ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -882,9 +989,9 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
     final canEdit = widget.onDueDateChanged != null;
     return Row(
       children: [
-        const Icon(Icons.event_outlined, size: 15, color: AppColors.textMuted),
+        Icon(Icons.event_outlined, size: 15, color: AppColors.textMuted),
         const SizedBox(width: 8),
-        const Expanded(
+        Expanded(
           child: Text(
             'Due date (ETA)',
             style: TextStyle(
@@ -946,9 +1053,9 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
     final canEdit = widget.onElapsedMinutesChanged != null;
     return Row(
       children: [
-        const Icon(Icons.timer_outlined, size: 15, color: AppColors.textMuted),
+        Icon(Icons.timer_outlined, size: 15, color: AppColors.textMuted),
         const SizedBox(width: 8),
-        const Expanded(
+        Expanded(
           child: Text(
             'Time logged',
             style: TextStyle(
@@ -975,7 +1082,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                 Text(
                   formatDurationHm(task.elapsedMinutes),
                   style: AppTypography.tabular(
-                    const TextStyle(
+                    TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                       color: AppColors.primary,
@@ -984,7 +1091,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                 ),
                 if (canEdit) ...[
                   const SizedBox(width: 5),
-                  const Icon(
+                  Icon(
                     Icons.add_rounded,
                     size: 14,
                     color: AppColors.primary,
@@ -1040,7 +1147,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                   Text(
                     'Current logged: ${formatDurationHm(task.elapsedMinutes)}',
                     style: AppTypography.tabular(
-                      const TextStyle(
+                      TextStyle(
                         fontSize: 12.5,
                         color: AppColors.textSecondary,
                       ),
@@ -1141,7 +1248,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                     child: Text(
                       'New total: ${formatDurationHm(preview)}',
                       style: AppTypography.tabular(
-                        const TextStyle(
+                        TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
                           color: AppColors.primary,
@@ -1196,7 +1303,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               child: Row(
                 children: [
-                  const Icon(Icons.reply_rounded,
+                  Icon(Icons.reply_rounded,
                       size: 14, color: AppColors.primary),
                   const SizedBox(width: 6),
                   Expanded(
@@ -1204,7 +1311,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                       'Replying to ${_replyingTo!.authorName}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: AppColors.primary,
@@ -1214,7 +1321,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                   InkWell(
                     onTap: () => setState(() => _replyingTo = null),
                     borderRadius: BorderRadius.circular(5),
-                    child: const Icon(Icons.close_rounded,
+                    child: Icon(Icons.close_rounded,
                         size: 15, color: AppColors.primary),
                   ),
                 ],
@@ -1280,7 +1387,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                 controller: ctrl,
                 focusNode: _composerFocusNode,
                 scrollController: _composerScrollController,
-                config: const QuillEditorConfig(
+                config: QuillEditorConfig(
                   placeholder: 'Write a comment...',
                   autoFocus: true,
                   minHeight: 88,
@@ -1346,7 +1453,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                                 att.fileName,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
                                   color: AppColors.textPrimary,
@@ -1372,7 +1479,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                         InkWell(
                           onTap: () => setState(() => _pendingAttachments
                               .removeWhere((a) => a.id == att.id)),
-                          child: const Icon(Icons.close,
+                          child: Icon(Icons.close,
                               size: 14, color: AppColors.textMuted),
                         ),
                       ],
@@ -1439,7 +1546,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                               borderRadius: BorderRadius.circular(5),
                               border: Border.all(color: AppColors.border),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.attach_file_rounded,
                               size: 16,
                               color: AppColors.primary,
@@ -1528,7 +1635,7 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
                 padding: const EdgeInsets.only(left: 26, top: 8),
                 child: Container(
                   padding: const EdgeInsets.only(left: 12),
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     border: Border(
                       left: BorderSide(color: AppColors.borderStrong, width: 2),
                     ),
@@ -1586,7 +1693,7 @@ class _SidebarPropRow extends StatelessWidget {
           width: 78,
           child: Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12.5,
               fontWeight: FontWeight.w500,
               color: AppColors.textSecondary,
@@ -1627,7 +1734,7 @@ class _DateTimeMetaRow extends StatelessWidget {
           width: 82,
           child: Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 12.5,
               color: AppColors.textSecondary,
             ),
@@ -1732,7 +1839,7 @@ class _CommentItemCardState extends State<_CommentItemCard> {
                   children: [
                     Text(
                       c.authorName,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
                         color: AppColors.textPrimary,
@@ -1741,14 +1848,14 @@ class _CommentItemCardState extends State<_CommentItemCard> {
                     Text(
                       formatCommentTimestamp(c.createdAt),
                       style: AppTypography.tabular(
-                        const TextStyle(
+                        TextStyle(
                           fontSize: 11.5,
                           color: AppColors.textMuted,
                         ),
                       ),
                     ),
                     if (c.updatedAt != null)
-                      const Text(
+                      Text(
                         '(edited)',
                         style: TextStyle(
                           fontSize: 11,
@@ -1762,7 +1869,7 @@ class _CommentItemCardState extends State<_CommentItemCard> {
                   controller: _readOnlyController,
                   focusNode: _focusNode,
                   scrollController: _scrollController,
-                  config: const QuillEditorConfig(
+                  config: QuillEditorConfig(
                     scrollable: false,
                     showCursor: false,
                     enableInteractiveSelection: true,
@@ -1824,7 +1931,7 @@ class _CommentItemCardState extends State<_CommentItemCard> {
                                       att.fileName,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.w600,
                                         color: AppColors.textPrimary,
@@ -1833,7 +1940,7 @@ class _CommentItemCardState extends State<_CommentItemCard> {
                                     Text(
                                       formatFileSize(att.sizeBytes),
                                       style: AppTypography.tabular(
-                                        const TextStyle(
+                                        TextStyle(
                                           fontSize: 10.5,
                                           color: AppColors.textMuted,
                                         ),
@@ -1844,7 +1951,7 @@ class _CommentItemCardState extends State<_CommentItemCard> {
                               ),
                               if (widget.onOpenAttachment != null) ...[
                                 const SizedBox(width: 6),
-                                const Icon(Icons.open_in_new_rounded,
+                                Icon(Icons.open_in_new_rounded,
                                     size: 13, color: AppColors.textMuted),
                               ],
                             ],
@@ -1859,7 +1966,7 @@ class _CommentItemCardState extends State<_CommentItemCard> {
                   children: [
                     InkWell(
                       onTap: widget.onReply,
-                      child: const Padding(
+                      child: Padding(
                         padding:
                             EdgeInsets.symmetric(horizontal: 2, vertical: 2),
                         child: Text(
@@ -1875,7 +1982,7 @@ class _CommentItemCardState extends State<_CommentItemCard> {
                     const SizedBox(width: 12),
                     InkWell(
                       onTap: widget.onEdit,
-                      child: const Padding(
+                      child: Padding(
                         padding:
                             EdgeInsets.symmetric(horizontal: 2, vertical: 2),
                         child: Text(
@@ -1891,7 +1998,7 @@ class _CommentItemCardState extends State<_CommentItemCard> {
                     const SizedBox(width: 12),
                     InkWell(
                       onTap: widget.onDelete,
-                      child: const Padding(
+                      child: Padding(
                         padding:
                             EdgeInsets.symmetric(horizontal: 2, vertical: 2),
                         child: Text(
