@@ -83,6 +83,13 @@ enum TaskStatus {
       };
 }
 
+/// Default 3 Kanban stages shown in Create Task, Task View, and List View dropdowns.
+const List<TaskStatus> kBoardActiveTaskStatuses = [
+  TaskStatus.todo,
+  TaskStatus.inProgress,
+  TaskStatus.done,
+];
+
 enum TaskPriority {
   low('Low'),
   medium('Medium'),

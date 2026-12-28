@@ -160,6 +160,10 @@ type createTaskRequest struct {
 
 func (h *TaskHandler) Create(w http.ResponseWriter, r *http.Request) {
 	claims, _ := middleware.GetClaims(r.Context())
+	if !claims.HasRole("admin") && !claims.HasRole("manager") {
+		WriteError(w, http.StatusForbidden, "only admin or manager can create tasks")
+		return
+	}
 	var req createTaskRequest
 	if err := DecodeJSON(r, &req); err != nil {
 		WriteError(w, http.StatusBadRequest, "invalid JSON payload")

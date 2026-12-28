@@ -401,15 +401,21 @@ class _TaskDetailPanelState extends State<TaskDetailPanel> {
       child: PopupMenuButton<TaskStatus>(
         tooltip: 'Change status',
         onSelected: widget.onStatusChanged,
-        itemBuilder: (_) => TaskStatus.values
-            .map(
-              (s) => PopupMenuItem<TaskStatus>(
-                value: s,
-                height: 36,
-                child: JiraStatusLozenge(status: s),
-              ),
-            )
-            .toList(),
+        itemBuilder: (_) {
+          final options = [
+            ...kBoardActiveTaskStatuses,
+            if (!kBoardActiveTaskStatuses.contains(task.status)) task.status,
+          ];
+          return options
+              .map(
+                (s) => PopupMenuItem<TaskStatus>(
+                  value: s,
+                  height: 36,
+                  child: JiraStatusLozenge(status: s),
+                ),
+              )
+              .toList();
+        },
         child: JiraStatusLozenge(status: task.status, showCaret: true),
       ),
     );

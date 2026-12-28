@@ -113,8 +113,8 @@ func (h *ProjectHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	req.ProjectCode = strings.ToUpper(strings.TrimSpace(req.ProjectCode))
 	req.ProjectName = strings.TrimSpace(req.ProjectName)
-	if req.ProjectCode == "" || req.ProjectName == "" {
-		WriteError(w, http.StatusBadRequest, "project_code and project_name are required")
+	if req.ProjectName == "" {
+		WriteError(w, http.StatusBadRequest, "project_name is required")
 		return
 	}
 	if req.ProjectStatus == "" {
@@ -131,7 +131,7 @@ func (h *ProjectHandler) Create(w http.ResponseWriter, r *http.Request) {
 	var p models.Project
 	err = tx.QueryRow(r.Context(), `
 		INSERT INTO wms.projects (project_code, project_name, description, start_date, end_date, project_status, created_by)
-		VALUES ($1, $2, $3, NULLIF($4::text, '')::date, NULLIF($5::text, '')::date, $6, $7::uuid)
+		VALUES (NULLIF($1::text, ''), $2, $3, NULLIF($4::text, '')::date, NULLIF($5::text, '')::date, $6, $7::uuid)
 		RETURNING project_id::text, project_code, project_name, description,
 		          start_date::text, end_date::text, project_status, created_by::text, created_at, updated_at
 	`, req.ProjectCode, req.ProjectName, req.Description, deref(req.StartDate), deref(req.EndDate), req.ProjectStatus, claims.UserID).Scan(

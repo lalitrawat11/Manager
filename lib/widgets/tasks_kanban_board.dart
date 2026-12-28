@@ -47,14 +47,14 @@ class TasksKanbanBoard extends StatefulWidget {
     required this.options,
     required this.onOpenTask,
     required this.onMoveTaskStatus,
-    required this.onQuickCreateInStatus,
+    this.onQuickCreateInStatus,
   });
 
   final List<WorkTask> tasks;
   final BoardDisplayOptions options;
   final ValueChanged<WorkTask> onOpenTask;
   final void Function(WorkTask task, TaskStatus newStatus) onMoveTaskStatus;
-  final ValueChanged<TaskStatus> onQuickCreateInStatus;
+  final ValueChanged<TaskStatus>? onQuickCreateInStatus;
 
   @override
   State<TasksKanbanBoard> createState() => _TasksKanbanBoardState();
@@ -287,9 +287,11 @@ class _TasksKanbanBoardState extends State<TasksKanbanBoard> {
                     }
                   }
                 },
-                onQuickCreate: () => widget.onQuickCreateInStatus(
-                  visibleStages[i].status ?? TaskStatus.todo,
-                ),
+                onQuickCreate: widget.onQuickCreateInStatus != null
+                    ? () => widget.onQuickCreateInStatus!(
+                          visibleStages[i].status ?? TaskStatus.todo,
+                        )
+                    : null,
                 onRemoveStage: visibleStages[i].isDefault
                     ? null
                     : () => setState(() {
@@ -337,7 +339,7 @@ class _KanbanColumn extends StatelessWidget {
     required this.options,
     required this.onOpenTask,
     required this.onDropTask,
-    required this.onQuickCreate,
+    this.onQuickCreate,
     this.onRemoveStage,
   });
 
@@ -346,7 +348,7 @@ class _KanbanColumn extends StatelessWidget {
   final BoardDisplayOptions options;
   final ValueChanged<WorkTask> onOpenTask;
   final ValueChanged<WorkTask> onDropTask;
-  final VoidCallback onQuickCreate;
+  final VoidCallback? onQuickCreate;
   final VoidCallback? onRemoveStage;
 
   @override
@@ -488,37 +490,38 @@ class _KanbanColumn extends StatelessWidget {
                   ),
                 ),
 
-              // Bottom "+ Create" button inside each column
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-                child: InkWell(
-                  onTap: onQuickCreate,
-                  borderRadius: BorderRadius.circular(5),
-                  hoverColor: AppColors.primarySoft,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 8),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(Icons.add_rounded,
-                            size: 17, color: AppColors.textSecondary),
-                        SizedBox(width: 6),
-                        Text(
-                          'Create',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textSecondary,
+              // Bottom "+ Create" button inside each column (Admin / Manager only)
+              if (onQuickCreate != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                  child: InkWell(
+                    onTap: onQuickCreate,
+                    borderRadius: BorderRadius.circular(5),
+                    hoverColor: AppColors.primarySoft,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.add_rounded,
+                              size: 17, color: AppColors.textSecondary),
+                          SizedBox(width: 6),
+                          Text(
+                            'Create',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textSecondary,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
             ],
           ),
         );

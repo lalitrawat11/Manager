@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/work_models.dart';
 import '../theme/app_theme.dart';
+import 'member_suggestion_input.dart';
 import 'tasks_table_panel.dart';
 
 /// Opens a Jira-style subtle-but-defined Create Task popup modal.
@@ -20,6 +21,7 @@ Future<void> showCreateTaskModal({
     String? description,
     required String projectCode,
     required String assignee,
+    List<TeamMember> assignees,
     required TaskPriority priority,
     required TaskStatus status,
     String? siteId,
@@ -45,7 +47,7 @@ Future<void> showCreateTaskModal({
           : projects.first.code);
   String? selectedSiteId;
   String? selectedParentTaskId;
-  var selectedAssignee = currentUser.name;
+  final selectedAssignees = <TeamMember>{currentUser};
   var selectedPriority = TaskPriority.medium;
   var selectedStatus = initialStatus;
   DateTime? startDate;
@@ -209,7 +211,7 @@ Future<void> showCreateTaskModal({
                   child: PopupMenuButton<TaskStatus>(
                     tooltip: 'Set initial status',
                     onSelected: (s) => setModalState(() => selectedStatus = s),
-                    itemBuilder: (_) => TaskStatus.values
+                    itemBuilder: (_) => kBoardActiveTaskStatuses
                         .map(
                           (s) => PopupMenuItem<TaskStatus>(
                             value: s,
@@ -253,48 +255,34 @@ Future<void> showCreateTaskModal({
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            // Assignee + "Assign to me"
+                            // Assignees (multi-select) + "Assign to me"
                             _DetailFieldRow(
-                              label: 'Assignee',
+                              label: 'Assignees',
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  DropdownButtonFormField<String>(
-                                    initialValue: kWorkspaceMembers.any(
-                                            (m) => m.name == selectedAssignee)
-                                        ? selectedAssignee
-                                        : kWorkspaceMembers.first.name,
-                                    isDense: true,
-                                    isExpanded: true,
-                                    decoration: const InputDecoration(
-                                      contentPadding: EdgeInsets.symmetric(
-                                          horizontal: 10, vertical: 7),
-                                    ),
-                                    items: kWorkspaceMembers
-                                        .map(
-                                          (m) => DropdownMenuItem(
-                                            value: m.name,
-                                            child: Text(
-                                              m.name,
-                                              overflow: TextOverflow.ellipsis,
-                                              style:
-                                                  const TextStyle(fontSize: 13),
-                                            ),
-                                          ),
-                                        )
-                                        .toList(),
-                                    onChanged: (v) {
-                                      if (v != null) {
-                                        setModalState(
-                                            () => selectedAssignee = v);
-                                      }
+                                  MemberSuggestionInput(
+                                    members: kWorkspaceMembers,
+                                    selected: selectedAssignees,
+                                    singleSelect: false,
+                                    dense: true,
+                                    hintText: 'Type a name to add...',
+                                    onToggleMember: (m) {
+                                      setModalState(() {
+                                        if (selectedAssignees.contains(m)) {
+                                          selectedAssignees.remove(m);
+                                        } else {
+                                          selectedAssignees.add(m);
+                                        }
+                                      });
                                     },
                                   ),
-                                  if (selectedAssignee != currentUser.name) ...[
-                                    const SizedBox(height: 4),
+                                  if (!selectedAssignees
+                                      .contains(currentUser)) ...[
+                                    const SizedBox(height: 6),
                                     InkWell(
                                       onTap: () => setModalState(() =>
-                                          selectedAssignee = currentUser.name),
+                                          selectedAssignees.add(currentUser)),
                                       child: Text(
                                         'Assign to me',
                                         style: TextStyle(
@@ -742,11 +730,15 @@ Future<void> showCreateTaskModal({
 
   if (created == true) {
     final desc = descCtrl.text.trim();
+    final assigneeList = selectedAssignees.toList();
     onCreateTask(
       title: titleCtrl.text.trim(),
       description: desc.isEmpty ? null : desc,
       projectCode: selectedProjectCode,
-      assignee: selectedAssignee,
+      assignee: assigneeList.isNotEmpty
+          ? assigneeList.first.name
+          : currentUser.name,
+      assignees: assigneeList,
       priority: selectedPriority,
       status: selectedStatus,
       siteId: selectedSiteId,

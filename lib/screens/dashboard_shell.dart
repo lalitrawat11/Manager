@@ -588,7 +588,7 @@ class _DashboardShellState extends State<DashboardShell> {
           .toList();
       widget.apiClient!
           .createProject(
-            projectCode: code,
+            projectCode: '',
             projectName: name,
             description: description,
             startDate: startDate != null ? _formatIsoDate(startDate) : null,
@@ -1483,6 +1483,7 @@ class _DashboardShellState extends State<DashboardShell> {
     String? description,
     required String projectCode,
     required String assignee,
+    List<TeamMember> assignees = const [],
     required TaskPriority priority,
     required TaskStatus status,
     String? siteId,
@@ -1498,10 +1499,15 @@ class _DashboardShellState extends State<DashboardShell> {
     final site = siteId == null
         ? null
         : _sites.where((s) => s.id == siteId).firstOrNull;
-    final owner = kWorkspaceMembers.firstWhere(
-      (m) => m.name == assignee,
-      orElse: () => _currentUser,
-    );
+    final resolvedAssignees = assignees.isNotEmpty
+        ? assignees
+        : [
+            kWorkspaceMembers.firstWhere(
+              (m) => m.name == assignee,
+              orElse: () => _currentUser,
+            ),
+          ];
+    final owner = resolvedAssignees.first;
     final effectiveDue = dueDate ?? now.add(const Duration(days: 3));
     final trimmedDesc = description?.trim();
     final newTask = WorkTask(
@@ -1529,10 +1535,14 @@ class _DashboardShellState extends State<DashboardShell> {
       startDate: startDate,
       dueDate: effectiveDue,
       version: 1,
-      collaborators: [owner],
+      collaborators: resolvedAssignees,
     );
     setState(() => _tasks = [newTask, ..._tasks]);
     if (_isLiveApi) {
+      final assigneeIds = resolvedAssignees
+          .map((m) => m.employeeId)
+          .whereType<String>()
+          .toList();
       widget.apiClient!
           .createTask({
             'project_id': proj.id,
@@ -1545,7 +1555,7 @@ class _DashboardShellState extends State<DashboardShell> {
             'task_status': _toApiTaskStatus(status),
             if (startDate != null) 'start_date': _formatIsoDate(startDate),
             'due_date': _formatIsoDate(effectiveDue),
-            if (owner.employeeId != null) 'assignee_ids': [owner.employeeId],
+            if (assigneeIds.isNotEmpty) 'assignee_ids': assigneeIds,
           })
           .then((_) => _loadFromServer())
           .catchError((e) {
@@ -1576,6 +1586,7 @@ class _DashboardShellState extends State<DashboardShell> {
             body: SafeArea(
               child: ProjectDetailPage(
                 project: project,
+                currentUser: _currentUser,
                 sites:
                     _visibleSites.where((s) => s.projectId == project.id).toList(),
                 tasks:
@@ -1593,6 +1604,7 @@ class _DashboardShellState extends State<DashboardShell> {
                   description,
                   required projectCode,
                   required assignee,
+                  assignees = const [],
                   required priority,
                   required status,
                   siteId,
@@ -1605,6 +1617,7 @@ class _DashboardShellState extends State<DashboardShell> {
                     description: description,
                     projectCode: projectCode,
                     assignee: assignee,
+                    assignees: assignees,
                     priority: priority,
                     status: status,
                     siteId: siteId,
@@ -2172,32 +2185,30 @@ class _DashboardShellState extends State<DashboardShell> {
                 onPressed: _showMobileSearchDialog,
                 icon: const Icon(Icons.search_rounded, size: 20),
               ),
-              PopupMenuButton<String>(
-                tooltip: 'Create',
-                icon: Icon(Icons.add_circle_outline_rounded,
-                    size: 21, color: AppColors.primary),
-                onSelected: (kind) {
-                  if (kind == 'site') {
-                    showCreateSiteDialog(
-                      context: context,
-                      projects: _visibleProjects,
-                      onCreateSite: _createSite,
-                    );
-                  } else if (kind == 'project') {
-                    setState(() => _section = NavSection.projects);
-                  } else if (kind == 'task') {
-                    _showQuickCreateTaskDialog();
-                  }
-                },
-                itemBuilder: (_) => [
-                  const PopupMenuItem(value: 'task', child: Text('New Task')),
-                  if (_currentRole.canManageProjectsAndSites) ...[
-                    const PopupMenuItem(value: 'site', child: Text('New Site')),
-                    const PopupMenuItem(
-                        value: 'project', child: Text('New Project')),
+              if (_currentRole.canManageProjectsAndSites)
+                PopupMenuButton<String>(
+                  tooltip: 'Create',
+                  icon: Icon(Icons.add_circle_outline_rounded,
+                      size: 21, color: AppColors.primary),
+                  onSelected: (kind) {
+                    if (kind == 'site') {
+                      showCreateSiteDialog(
+                        context: context,
+                        projects: _visibleProjects,
+                        onCreateSite: _createSite,
+                      );
+                    } else if (kind == 'project') {
+                      setState(() => _section = NavSection.projects);
+                    } else if (kind == 'task') {
+                      _showQuickCreateTaskDialog();
+                    }
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'task', child: Text('New Task')),
+                    PopupMenuItem(value: 'site', child: Text('New Site')),
+                    PopupMenuItem(value: 'project', child: Text('New Project')),
                   ],
-                ],
-              ),
+                ),
               IconButton(
                 tooltip: 'Refresh',
                 onPressed: _refreshPoll,
@@ -2343,6 +2354,7 @@ class _DashboardShellState extends State<DashboardShell> {
       final proj = _openedProject!;
       return ProjectDetailPage(
         project: proj,
+        currentUser: _currentUser,
         sites: _visibleSites.where((s) => s.projectId == proj.id).toList(),
         tasks: _visibleTasks.where((t) => t.projectId == proj.id).toList(),
         currentRole: _currentRole,
@@ -2428,6 +2440,8 @@ class _DashboardShellState extends State<DashboardShell> {
       case NavSection.tasks:
         return TasksTablePanel(
           padding: pad,
+          currentUser: _currentUser,
+          canCreateTask: _currentRole.canManageProjectsAndSites,
           tasks: _visibleTasks,
           projects: _visibleProjects,
           sites: _visibleSites,
@@ -3002,11 +3016,12 @@ class _CleanTopBar extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Flexible(child: searchBar),
-                  const SizedBox(width: 8),
-                  PopupMenuButton<String>(
-                    tooltip: 'Create new item',
-                    onSelected: (v) => onGlobalCreate?.call(v),
-                    itemBuilder: (_) => [
+                  if (currentRole.canManageProjectsAndSites) ...[
+                    const SizedBox(width: 8),
+                    PopupMenuButton<String>(
+                      tooltip: 'Create new item',
+                      onSelected: (v) => onGlobalCreate?.call(v),
+                      itemBuilder: (_) => [
                       PopupMenuItem(
                         value: 'task',
                         child: Row(
@@ -3068,6 +3083,7 @@ class _CleanTopBar extends StatelessWidget {
                       ),
                     ),
                   ),
+                  ],
                 ],
               ),
             ),

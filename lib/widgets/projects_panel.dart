@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/work_models.dart';
 import '../theme/app_theme.dart';
 import 'avatar_stack.dart';
+import 'member_suggestion_input.dart';
 import 'tasks_table_panel.dart';
 
 /// Projects List Page:
@@ -48,8 +49,18 @@ class _ProjectsListViewState extends State<ProjectsListView> {
     super.dispose();
   }
 
+  String _nextProjectCodePreview() {
+    var maxNum = 100;
+    for (final p in widget.projects) {
+      final digits = p.code.replaceAll(RegExp(r'[^0-9]'), '');
+      final n = int.tryParse(digits) ?? 0;
+      if (n > maxNum) maxNum = n;
+    }
+    return '${maxNum + 1}';
+  }
+
   Future<void> _showCreateProjectDialog() async {
-    final codeCtrl = TextEditingController();
+    final codeCtrl = TextEditingController(text: _nextProjectCodePreview());
     final nameCtrl = TextEditingController();
     final descCtrl = TextEditingController();
     final memberSearchCtrl = TextEditingController();
@@ -81,12 +92,12 @@ class _ProjectsListViewState extends State<ProjectsListView> {
                         width: 110,
                         child: TextField(
                           controller: codeCtrl,
-                          maxLength: 50,
-                          textCapitalization: TextCapitalization.characters,
-                          decoration: const InputDecoration(
-                            labelText: 'Code *',
-                            hintText: 'e.g. PWR',
-                            counterText: '',
+                          readOnly: true,
+                          enabled: false,
+                          decoration: InputDecoration(
+                            labelText: 'Code',
+                            filled: true,
+                            fillColor: AppColors.surfaceSubtle,
                           ),
                         ),
                       ),
@@ -194,14 +205,10 @@ class _ProjectsListViewState extends State<ProjectsListView> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  _TeamMemberMultiSelectDropdown(
+                  MemberSuggestionInput(
                     members: kWorkspaceMembers,
                     selected: selectedMembers,
-                    searchController: memberSearchCtrl,
-                    isExpanded: membersExpanded,
-                    onToggleExpand: () => setDialogState(
-                        () => membersExpanded = !membersExpanded),
-                    onSearchChanged: () => setDialogState(() {}),
+                    hintText: 'Type a name to add...',
                     onToggleMember: (member) {
                       setDialogState(() {
                         if (selectedMembers.contains(member)) {
@@ -286,10 +293,9 @@ class _ProjectsListViewState extends State<ProjectsListView> {
             ),
             FilledButton(
               onPressed: () {
-                if (codeCtrl.text.trim().isEmpty ||
-                    nameCtrl.text.trim().isEmpty) {
-                  setDialogState(() => validationError =
-                      'Both Project Code and Project Name are required.');
+                if (nameCtrl.text.trim().isEmpty) {
+                  setDialogState(() =>
+                      validationError = 'Project Name is required.');
                   return;
                 }
                 if (startDate != null &&
@@ -715,6 +721,7 @@ class ProjectDetailPage extends StatefulWidget {
     required this.onCreateSiteInProject,
     required this.onToggleProjectMember,
     this.onUpdateProject,
+    this.currentUser,
   });
 
   final ProjectItem project;
@@ -730,6 +737,7 @@ class ProjectDetailPage extends StatefulWidget {
     String? description,
     required String projectCode,
     required String assignee,
+    List<TeamMember> assignees,
     required TaskPriority priority,
     required TaskStatus status,
     String? siteId,
@@ -746,6 +754,7 @@ class ProjectDetailPage extends StatefulWidget {
     DateTime? startDate,
     DateTime? endDate,
   })? onUpdateProject;
+  final TeamMember? currentUser;
 
   @override
   State<ProjectDetailPage> createState() => _ProjectDetailPageState();
@@ -1034,6 +1043,8 @@ class _ProjectDetailPageState extends State<ProjectDetailPage> {
                   onSelectTask: widget.onOpenTask,
                   onUpdateTaskStatus: widget.onUpdateTaskStatus,
                   onCreateTask: widget.onCreateTaskInProject,
+                  currentUser: widget.currentUser,
+                  canCreateTask: canManage,
                 ),
               1 => _buildSitesTab(canManage: canManage),
               _ => _buildPeopleTab(canManage: canManage),

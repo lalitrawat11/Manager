@@ -99,18 +99,22 @@ func (h *AdminHandler) CreateEmployee(w http.ResponseWriter, r *http.Request) {
 	}
 	req.EmployeeCode = strings.ToUpper(strings.TrimSpace(req.EmployeeCode))
 	req.FirstName = strings.TrimSpace(req.FirstName)
-	if req.EmployeeCode == "" || req.FirstName == "" {
-		WriteError(w, http.StatusBadRequest, "employee_code and first_name are required")
+	if req.FirstName == "" {
+		WriteError(w, http.StatusBadRequest, "first_name is required")
+		return
+	}
+	if p := deref(req.Phone); p != "" && !isTenDigitPhone(p) {
+		WriteError(w, http.StatusBadRequest, "phone must be exactly 10 digits")
 		return
 	}
 
 	var e models.Employee
 	err := h.DB.QueryRow(r.Context(), `
 		INSERT INTO wms.employees (employee_code, first_name, last_name, email, phone, designation, department_id)
-		VALUES ($1, $2, $3, NULLIF($4::text, ''), $5, $6, NULLIF($7::text, '')::uuid)
+		VALUES (NULLIF($1::text, ''), $2, $3, NULLIF($4::text, ''), NULLIF($5::text, ''), $6, NULLIF($7::text, '')::uuid)
 		RETURNING employee_id::text, employee_code, first_name, last_name, email, phone,
 		          designation, department_id::text, employment_status, is_active
-	`, req.EmployeeCode, req.FirstName, req.LastName, deref(req.Email), req.Phone, req.Designation, deref(req.DepartmentID)).Scan(
+	`, req.EmployeeCode, req.FirstName, req.LastName, deref(req.Email), deref(req.Phone), req.Designation, deref(req.DepartmentID)).Scan(
 		&e.EmployeeID, &e.EmployeeCode, &e.FirstName, &e.LastName, &e.Email,
 		&e.Phone, &e.Designation, &e.DepartmentID, &e.EmploymentStatus, &e.IsActive,
 	)
@@ -138,6 +142,10 @@ func (h *AdminHandler) UpdateEmployee(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := DecodeJSON(r, &req); err != nil {
 		WriteError(w, http.StatusBadRequest, "invalid JSON payload")
+		return
+	}
+	if p := deref(req.Phone); p != "" && !isTenDigitPhone(p) {
+		WriteError(w, http.StatusBadRequest, "phone must be exactly 10 digits")
 		return
 	}
 
@@ -229,6 +237,18 @@ func (h *AdminHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 
 	LogAudit(r.Context(), h.DB, claims.UserID, "user.update", "user", userID, nil, req)
 	WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func isTenDigitPhone(s string) bool {
+	if len(s) != 10 {
+		return false
+	}
+	for i := 0; i < 10; i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func (h *AdminHandler) ListUsers(w http.ResponseWriter, r *http.Request) {

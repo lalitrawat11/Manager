@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/work_models.dart';
 import '../theme/app_theme.dart';
 import 'avatar_stack.dart';
+import 'member_suggestion_input.dart';
 import 'tasks_table_panel.dart';
 
 /// Shared helper to open the "Create Site" dialog.
@@ -300,25 +301,19 @@ Future<void> showCreateSiteDialog({
                   ),
                 ),
                 const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: kWorkspaceMembers.map((m) {
-                    final selected = assigned.contains(m);
-                    return FilterChip(
-                      label: Text(m.name),
-                      selected: selected,
-                      onSelected: (v) {
-                        setDialogState(() {
-                          if (v) {
-                            assigned.add(m);
-                          } else {
-                            assigned.remove(m);
-                          }
-                        });
-                      },
-                    );
-                  }).toList(),
+                MemberSuggestionInput(
+                  members: kWorkspaceMembers,
+                  selected: assigned,
+                  hintText: 'Type a name to assign...',
+                  onToggleMember: (m) {
+                    setDialogState(() {
+                      if (assigned.contains(m)) {
+                        assigned.remove(m);
+                      } else {
+                        assigned.add(m);
+                      }
+                    });
+                  },
                 ),
               ],
             ),
@@ -1550,11 +1545,12 @@ class _SiteDetailPageState extends State<SiteDetailPage> {
                         ),
                       ),
                     ),
-                    FilledButton.icon(
-                      onPressed: _showCreateSiteTaskDialog,
-                      icon: const Icon(Icons.add, size: 16),
-                      label: const Text('Add Site Task'),
-                    ),
+                    if (widget.currentRole.canManageProjectsAndSites)
+                      FilledButton.icon(
+                        onPressed: _showCreateSiteTaskDialog,
+                        icon: const Icon(Icons.add, size: 16),
+                        label: const Text('Add Site Task'),
+                      ),
                   ],
                 ),
               ),

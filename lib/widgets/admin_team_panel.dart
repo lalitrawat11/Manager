@@ -1,8 +1,24 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/work_models.dart';
 import '../services/api_client.dart';
 import '../theme/app_theme.dart';
+
+const List<String> _kDesignations = [
+  'Senior Admin',
+  'Project Manager',
+  'Site Manager',
+  'Site Engineer',
+  'Field Engineer',
+  'Senior Engineer',
+  'Backend Engineer',
+  'Frontend Engineer',
+  'QA Engineer',
+  'Operations Executive',
+  'Supervisor',
+  'Technician',
+];
 
 enum _AdminTab {
   employees('Employees'),
@@ -82,16 +98,28 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
     }
   }
 
+  String _nextEmployeeCodePreview() {
+    var maxNum = 0;
+    for (final e in _employees) {
+      final code = (e['employee_code'] as String?) ?? '';
+      final digits = code.replaceAll(RegExp(r'[^0-9]'), '');
+      final n = int.tryParse(digits) ?? 0;
+      if (n > maxNum) maxNum = n;
+    }
+    return 'EMP-${(maxNum + 1).toString().padLeft(3, '0')}';
+  }
+
   Future<void> _showCreateEmployeeDialog() async {
-    final codeCtrl = TextEditingController();
+    final codeCtrl = TextEditingController(text: _nextEmployeeCodePreview());
     final firstCtrl = TextEditingController();
     final lastCtrl = TextEditingController();
     final emailCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
-    final roleCtrl = TextEditingController();
+    String? selectedDesignation = _kDesignations.first;
     String? deptId = _departments.isNotEmpty
         ? _departments.first['department_id'] as String?
         : null;
+    String? validationError;
 
     final ok = await showDialog<bool>(
       context: context,
@@ -111,9 +139,12 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
                         width: 130,
                         child: TextField(
                           controller: codeCtrl,
-                          decoration: const InputDecoration(
-                            labelText: 'Code *',
-                            hintText: 'EMP-004',
+                          readOnly: true,
+                          enabled: false,
+                          decoration: InputDecoration(
+                            labelText: 'Code',
+                            filled: true,
+                            fillColor: AppColors.surfaceSubtle,
                           ),
                         ),
                       ),
@@ -122,6 +153,11 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
                         child: TextField(
                           controller: firstCtrl,
                           autofocus: true,
+                          onChanged: (_) {
+                            if (validationError != null) {
+                              setDialogState(() => validationError = null);
+                            }
+                          },
                           decoration:
                               const InputDecoration(labelText: 'First Name *'),
                         ),
@@ -140,10 +176,22 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: TextField(
-                          controller: roleCtrl,
+                        child: DropdownButtonFormField<String>(
+                          initialValue: selectedDesignation,
+                          isExpanded: true,
                           decoration:
                               const InputDecoration(labelText: 'Designation'),
+                          items: _kDesignations
+                              .map(
+                                (d) => DropdownMenuItem<String>(
+                                  value: d,
+                                  child: Text(d,
+                                      overflow: TextOverflow.ellipsis),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (v) =>
+                              setDialogState(() => selectedDesignation = v),
                         ),
                       ),
                     ],
@@ -154,6 +202,7 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
                       Expanded(
                         child: TextField(
                           controller: emailCtrl,
+                          keyboardType: TextInputType.emailAddress,
                           decoration: const InputDecoration(labelText: 'Email'),
                         ),
                       ),
@@ -161,7 +210,20 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
                       Expanded(
                         child: TextField(
                           controller: phoneCtrl,
-                          decoration: const InputDecoration(labelText: 'Phone'),
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(10),
+                          ],
+                          onChanged: (_) {
+                            if (validationError != null) {
+                              setDialogState(() => validationError = null);
+                            }
+                          },
+                          decoration: const InputDecoration(
+                            labelText: 'Mobile (10 digits)',
+                            hintText: '9876543210',
+                          ),
                         ),
                       ),
                     ],
@@ -183,6 +245,20 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
                       onChanged: (v) => setDialogState(() => deptId = v),
                     ),
                   ],
+                  if (validationError != null) ...[
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        validationError!,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.alertRed,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -194,8 +270,15 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
             ),
             FilledButton(
               onPressed: () {
-                if (codeCtrl.text.trim().isEmpty ||
-                    firstCtrl.text.trim().isEmpty) {
+                if (firstCtrl.text.trim().isEmpty) {
+                  setDialogState(
+                      () => validationError = 'First name is required.');
+                  return;
+                }
+                final phone = phoneCtrl.text.trim();
+                if (phone.isNotEmpty && phone.length != 10) {
+                  setDialogState(() => validationError =
+                      'Mobile number must be exactly 10 digits.');
                   return;
                 }
                 Navigator.of(ctx).pop(true);
@@ -210,14 +293,13 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
     if (ok == true && widget.apiClient != null) {
       try {
         await widget.apiClient!.createEmployee({
-          'employee_code': codeCtrl.text.trim().toUpperCase(),
           'first_name': firstCtrl.text.trim(),
           if (lastCtrl.text.trim().isNotEmpty)
             'last_name': lastCtrl.text.trim(),
           if (emailCtrl.text.trim().isNotEmpty) 'email': emailCtrl.text.trim(),
           if (phoneCtrl.text.trim().isNotEmpty) 'phone': phoneCtrl.text.trim(),
-          if (roleCtrl.text.trim().isNotEmpty)
-            'designation': roleCtrl.text.trim(),
+          if (selectedDesignation != null && selectedDesignation!.isNotEmpty)
+            'designation': selectedDesignation,
           if (deptId != null) 'department_id': deptId,
         });
         await _load();
@@ -234,7 +316,6 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
     lastCtrl.dispose();
     emailCtrl.dispose();
     phoneCtrl.dispose();
-    roleCtrl.dispose();
   }
 
   Future<void> _showCreateUserDialog() async {
@@ -561,10 +642,17 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
         TextEditingController(text: (emp['email'] as String?) ?? '');
     final phoneCtrl =
         TextEditingController(text: (emp['phone'] as String?) ?? '');
-    final desigCtrl =
-        TextEditingController(text: (emp['designation'] as String?) ?? '');
+    final existingDesig = ((emp['designation'] as String?) ?? '').trim();
+    final designationOptions = [
+      ..._kDesignations,
+      if (existingDesig.isNotEmpty && !_kDesignations.contains(existingDesig))
+        existingDesig,
+    ];
+    String? selectedDesignation =
+        existingDesig.isNotEmpty ? existingDesig : null;
     var deptId = emp['department_id'] as String?;
     var isActive = (emp['is_active'] as bool?) ?? true;
+    String? validationError;
 
     final ok = await showDialog<bool>(
       context: context,
@@ -600,6 +688,7 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
                   const SizedBox(height: 10),
                   TextField(
                     controller: emailCtrl,
+                    keyboardType: TextInputType.emailAddress,
                     decoration: const InputDecoration(labelText: 'Email'),
                   ),
                   const SizedBox(height: 10),
@@ -608,15 +697,41 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
                       Expanded(
                         child: TextField(
                           controller: phoneCtrl,
-                          decoration: const InputDecoration(labelText: 'Phone'),
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(10),
+                          ],
+                          onChanged: (_) {
+                            if (validationError != null) {
+                              setDialogState(() => validationError = null);
+                            }
+                          },
+                          decoration: const InputDecoration(
+                            labelText: 'Mobile (10 digits)',
+                            hintText: '9876543210',
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: TextField(
-                          controller: desigCtrl,
+                        child: DropdownButtonFormField<String?>(
+                          initialValue: selectedDesignation,
+                          isExpanded: true,
                           decoration:
                               const InputDecoration(labelText: 'Designation'),
+                          items: [
+                            const DropdownMenuItem<String?>(
+                                value: null, child: Text('Select...')),
+                            ...designationOptions.map(
+                              (d) => DropdownMenuItem<String?>(
+                                value: d,
+                                child: Text(d, overflow: TextOverflow.ellipsis),
+                              ),
+                            ),
+                          ],
+                          onChanged: (v) =>
+                              setDialogState(() => selectedDesignation = v),
                         ),
                       ),
                     ],
@@ -648,6 +763,20 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
                     value: isActive,
                     onChanged: (v) => setDialogState(() => isActive = v),
                   ),
+                  if (validationError != null) ...[
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        validationError!,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.alertRed,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -659,7 +788,17 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
             ),
             FilledButton(
               onPressed: () {
-                if (firstCtrl.text.trim().isEmpty) return;
+                if (firstCtrl.text.trim().isEmpty) {
+                  setDialogState(
+                      () => validationError = 'First name is required.');
+                  return;
+                }
+                final phone = phoneCtrl.text.trim();
+                if (phone.isNotEmpty && phone.length != 10) {
+                  setDialogState(() => validationError =
+                      'Mobile number must be exactly 10 digits.');
+                  return;
+                }
                 Navigator.of(ctx).pop(true);
               },
               child: const Text('Save'),
@@ -678,7 +817,7 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
             'last_name': lastCtrl.text.trim(),
             'email': emailCtrl.text.trim(),
             'phone': phoneCtrl.text.trim(),
-            'designation': desigCtrl.text.trim(),
+            'designation': selectedDesignation ?? '',
             'department_id': deptId ?? '',
             'is_active': isActive,
           },
@@ -695,7 +834,6 @@ class _AdminTeamPanelState extends State<AdminTeamPanel> {
     lastCtrl.dispose();
     emailCtrl.dispose();
     phoneCtrl.dispose();
-    desigCtrl.dispose();
   }
 
   Future<void> _showResetPasswordDialog(Map<String, dynamic> user) async {

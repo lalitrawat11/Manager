@@ -41,6 +41,8 @@ class TasksTablePanel extends StatefulWidget {
     this.onOpenOnlyChanged,
     this.assigneeFilter,
     this.onAssigneeFilterChanged,
+    this.currentUser,
+    this.canCreateTask = true,
     this.padding = EdgeInsets.zero,
   });
 
@@ -65,6 +67,7 @@ class TasksTablePanel extends StatefulWidget {
     String? description,
     required String projectCode,
     required String assignee,
+    List<TeamMember> assignees,
     required TaskPriority priority,
     required TaskStatus status,
     String? siteId,
@@ -81,6 +84,8 @@ class TasksTablePanel extends StatefulWidget {
   final ValueChanged<bool>? onOpenOnlyChanged;
   final String? assigneeFilter;
   final ValueChanged<String?>? onAssigneeFilterChanged;
+  final TeamMember? currentUser;
+  final bool canCreateTask;
   final EdgeInsetsGeometry padding;
 
   @override
@@ -306,7 +311,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
       projects: widget.projects,
       sites: widget.sites,
       existingTasks: widget.tasks,
-      currentUser: kWorkspaceMembers.first,
+      currentUser: widget.currentUser ?? kWorkspaceMembers.first,
       initialProjectCode:
           _projectFilter != 'ALL' ? _projectFilter : null,
       lockedProjectCode: widget.lockedProjectCode,
@@ -455,28 +460,30 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                                 },
                               ),
                             ),
-                          const SizedBox(width: 8),
-                          Tooltip(
-                            message: 'Create task',
-                            child: InkWell(
-                              onTap: () => _showNewTaskDialog(
-                                  initialStatus: _mobileStage),
-                              borderRadius: BorderRadius.circular(5),
-                              child: Container(
-                                width: 36,
-                                height: 36,
-                                decoration: BoxDecoration(
-                                  color: AppColors.primary,
-                                  borderRadius: BorderRadius.circular(5),
-                                ),
-                                child: const Icon(
-                                  Icons.add_rounded,
-                                  size: 20,
-                                  color: Colors.white,
+                          if (widget.canCreateTask) ...[
+                            const SizedBox(width: 8),
+                            Tooltip(
+                              message: 'Create task',
+                              child: InkWell(
+                                onTap: () => _showNewTaskDialog(
+                                    initialStatus: _mobileStage),
+                                borderRadius: BorderRadius.circular(5),
+                                child: Container(
+                                  width: 36,
+                                  height: 36,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primary,
+                                    borderRadius: BorderRadius.circular(5),
+                                  ),
+                                  child: const Icon(
+                                    Icons.add_rounded,
+                                    size: 20,
+                                    color: Colors.white,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
               ),
@@ -642,17 +649,12 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                 ),
               ),
 
-            OutlinedButton.icon(
-              onPressed: _showDisplayOptionsDialog,
-              icon: const Icon(Icons.tune_rounded, size: 16),
-              label: const Text('Display'),
-            ),
-
-            FilledButton.icon(
-              onPressed: () => _showNewTaskDialog(),
-              icon: const Icon(Icons.add, size: 17),
-              label: const Text('Create'),
-            ),
+            if (widget.canCreateTask)
+              FilledButton.icon(
+                onPressed: () => _showNewTaskDialog(),
+                icon: const Icon(Icons.add, size: 17),
+                label: const Text('Create'),
+              ),
           ],
         ),
         const SizedBox(height: 12),
@@ -697,8 +699,9 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
               options: _displayOptions,
               onOpenTask: widget.onSelectTask,
               onMoveTaskStatus: widget.onUpdateTaskStatus,
-              onQuickCreateInStatus: (s) =>
-                  _showNewTaskDialog(initialStatus: s),
+              onQuickCreateInStatus: widget.canCreateTask
+                  ? (s) => _showNewTaskDialog(initialStatus: s)
+                  : null,
             )
           else if (_viewMode == TaskViewMode.list)
             _buildListView(rows)
@@ -791,34 +794,37 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
           )
         else
           ...stageTasks.map(_buildMobileTaskCard),
-        const SizedBox(height: 4),
-        InkWell(
-          onTap: () => _showNewTaskDialog(initialStatus: _mobileStage),
-          borderRadius: BorderRadius.circular(5),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(5),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.add_rounded, size: 17, color: AppColors.textSecondary),
-                SizedBox(width: 6),
-                Text(
-                  'Create',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textSecondary,
+        if (widget.canCreateTask) ...[
+          const SizedBox(height: 4),
+          InkWell(
+            onTap: () => _showNewTaskDialog(initialStatus: _mobileStage),
+            borderRadius: BorderRadius.circular(5),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(5),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.add_rounded,
+                      size: 17, color: AppColors.textSecondary),
+                  SizedBox(width: 6),
+                  Text(
+                    'Create',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
+        ],
       ],
     );
   }
@@ -1191,30 +1197,32 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                         ],
                       ),
                     ),
-                  const Divider(),
-                  InkWell(
-                    onTap: () => _showNewTaskDialog(),
-                    hoverColor: AppColors.primarySoft,
-                    child: Padding(
-                      padding:
-                          EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      child: Row(
-                        children: [
-                          Icon(Icons.add_rounded,
-                              size: 18, color: AppColors.primary),
-                          SizedBox(width: 6),
-                          Text(
-                            'Create',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.primary,
+                  if (widget.canCreateTask) ...[
+                    const Divider(),
+                    InkWell(
+                      onTap: () => _showNewTaskDialog(),
+                      hoverColor: AppColors.primarySoft,
+                      child: Padding(
+                        padding:
+                            EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        child: Row(
+                          children: [
+                            Icon(Icons.add_rounded,
+                                size: 18, color: AppColors.primary),
+                            SizedBox(width: 6),
+                            Text(
+                              'Create',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primary,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -1635,15 +1643,22 @@ class _JiraTaskRow extends StatelessWidget {
                   child: PopupMenuButton<TaskStatus>(
                     tooltip: 'Update status',
                     onSelected: onStatusChanged,
-                    itemBuilder: (_) => TaskStatus.values
-                        .map(
-                          (s) => PopupMenuItem<TaskStatus>(
-                            value: s,
-                            height: 36,
-                            child: JiraStatusLozenge(status: s),
-                          ),
-                        )
-                        .toList(),
+                    itemBuilder: (_) {
+                      final options = [
+                        ...kBoardActiveTaskStatuses,
+                        if (!kBoardActiveTaskStatuses.contains(task.status))
+                          task.status,
+                      ];
+                      return options
+                          .map(
+                            (s) => PopupMenuItem<TaskStatus>(
+                              value: s,
+                              height: 36,
+                              child: JiraStatusLozenge(status: s),
+                            ),
+                          )
+                          .toList();
+                    },
                     child: JiraStatusLozenge(
                       status: task.status,
                       showCaret: true,
