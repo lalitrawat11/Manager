@@ -297,10 +297,38 @@ class _CalendarPanelState extends State<CalendarPanel> {
                       runSpacing: 6,
                       children: _CalFilter.values.map((f) {
                         final selected = _filter == f;
-                        return ChoiceChip(
-                          label: Text(f.label),
-                          selected: selected,
-                          onSelected: (_) => setState(() => _filter = f),
+                        return InkWell(
+                          onTap: () => setState(() => _filter = f),
+                          borderRadius: BorderRadius.circular(999),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 11, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? AppColors.textPrimary
+                                      .withValues(alpha: 0.12)
+                                  : AppColors.surfaceSubtle,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: selected
+                                    ? AppColors.textSecondary
+                                        .withValues(alpha: 0.45)
+                                    : AppColors.border,
+                              ),
+                            ),
+                            child: Text(
+                              f.label,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: selected
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                color: selected
+                                    ? AppColors.textPrimary
+                                    : AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
                         );
                       }).toList(),
                     ),

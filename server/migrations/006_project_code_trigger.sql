@@ -1,4 +1,4 @@
--- Auto-generate next sequential project_code (last numeric code + 1, starting at 101)
+-- Auto-generate next sequential project_code (PRO-101, PRO-102, ...)
 -- whenever project_code is NULL or blank on INSERT.
 CREATE OR REPLACE FUNCTION wms.fn_auto_project_code()
 RETURNS trigger
@@ -9,17 +9,15 @@ DECLARE
 BEGIN
     IF NEW.project_code IS NULL OR btrim(NEW.project_code) = '' THEN
         PERFORM pg_advisory_xact_lock(hashtext('wms.projects.project_code'));
-        SELECT GREATEST(
-            COALESCE(
-                MAX(NULLIF(regexp_replace(project_code, '[^0-9]', '', 'g'), '')::integer),
-                100
-            ) + 1,
-            101
-        )
+        SELECT COALESCE(
+            MAX(substring(project_code FROM '^PRO-([0-9]+)$')::integer),
+            100
+        ) + 1
         INTO next_num
-        FROM wms.projects;
+        FROM wms.projects
+        WHERE project_code ~ '^PRO-[0-9]+$';
 
-        NEW.project_code := next_num::text;
+        NEW.project_code := 'PRO-' || next_num::text;
     END IF;
     RETURN NEW;
 END;

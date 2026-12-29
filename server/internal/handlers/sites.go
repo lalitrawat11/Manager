@@ -118,8 +118,8 @@ func (h *SiteHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	req.SiteCode = strings.ToUpper(strings.TrimSpace(req.SiteCode))
 	req.SiteName = strings.TrimSpace(req.SiteName)
-	if req.ProjectID == "" || req.SiteCode == "" || req.SiteName == "" {
-		WriteError(w, http.StatusBadRequest, "project_id, site_code, and site_name are required")
+	if req.ProjectID == "" || req.SiteName == "" {
+		WriteError(w, http.StatusBadRequest, "project_id and site_name are required")
 		return
 	}
 	if req.SiteStatus == "" {
@@ -141,7 +141,7 @@ func (h *SiteHandler) Create(w http.ResponseWriter, r *http.Request) {
 			in_charge_employee_id, created_by
 		)
 		VALUES (
-			$1::uuid, $2, $3, $4, $5, $6, $7, $8,
+			$1::uuid, NULLIF($2::text, ''), $3, $4, $5, $6, $7, $8,
 			$9, $10, $11, $12, $13, $14,
 			NULLIF($15::text, '')::uuid, $16::uuid
 		)

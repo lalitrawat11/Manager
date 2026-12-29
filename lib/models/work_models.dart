@@ -359,15 +359,15 @@ class WorkTask {
 
   final String id;
   final String code;
-  final String projectId;
-  final String projectCode;
-  final String projectName;
+  String projectId;
+  String projectCode;
+  String projectName;
   String? siteId; // null => In-house task
   String? siteName;
   final String? parentTaskId;
   String? customStage;
   String title;
-  final String description;
+  String description;
   String assignee;
   final String? assignedBy;
   TaskStatus status;

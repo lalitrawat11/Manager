@@ -23,7 +23,8 @@ func (h *TaskHandler) List(w http.ResponseWriter, r *http.Request) {
 	overdueOnly := r.URL.Query().Get("overdue") == "true"
 
 	rows, err := h.DB.Query(r.Context(), `
-		SELECT t.task_id::text, t.project_id::text, p.project_code, p.project_name,
+		SELECT t.task_id::text, COALESCE(t.project_id::text, ''),
+		       COALESCE(p.project_code, ''), COALESCE(p.project_name, ''),
 		       t.site_id::text, s.site_name, t.parent_task_id::text,
 		       t.task_code, t.title, t.description, t.priority, t.task_status,
 		       t.start_date::text, t.due_date::text, t.completed_at,
@@ -33,7 +34,7 @@ func (h *TaskHandler) List(w http.ResponseWriter, r *http.Request) {
 		       (SELECT count(*) FROM wms.task_comments c WHERE c.task_id = t.task_id),
 		       (SELECT count(*) FROM wms.task_attachments a WHERE a.task_id = t.task_id)
 		FROM wms.tasks t
-		JOIN wms.projects p ON p.project_id = t.project_id
+		LEFT JOIN wms.projects p ON p.project_id = t.project_id
 		LEFT JOIN wms.sites s ON s.site_id = t.site_id
 		LEFT JOIN wms.users cu ON cu.user_id = t.created_by
 		LEFT JOIN wms.employees ce ON ce.employee_id = cu.employee_id
@@ -171,8 +172,9 @@ func (h *TaskHandler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	req.TaskCode = strings.ToUpper(strings.TrimSpace(req.TaskCode))
 	req.Title = strings.TrimSpace(req.Title)
-	if req.ProjectID == "" || req.TaskCode == "" || req.Title == "" {
-		WriteError(w, http.StatusBadRequest, "project_id, task_code, and title are required")
+	req.ProjectID = strings.TrimSpace(req.ProjectID)
+	if req.Title == "" {
+		WriteError(w, http.StatusBadRequest, "title is required")
 		return
 	}
 	if req.Priority == "" {
@@ -196,10 +198,10 @@ func (h *TaskHandler) Create(w http.ResponseWriter, r *http.Request) {
 			priority, task_status, start_date, due_date, created_by
 		)
 		VALUES (
-			$1::uuid, NULLIF($2::text, '')::uuid, NULLIF($3::text, '')::uuid, $4, $5, $6,
+			NULLIF($1::text, '')::uuid, NULLIF($2::text, '')::uuid, NULLIF($3::text, '')::uuid, NULLIF($4::text, ''), $5, $6,
 			$7, $8, NULLIF($9::text, '')::date, NULLIF($10::text, '')::date, $11::uuid
 		)
-		RETURNING task_id::text, project_id::text, site_id::text, parent_task_id::text,
+		RETURNING task_id::text, COALESCE(project_id::text, ''), site_id::text, parent_task_id::text,
 		          task_code, title, description, priority, task_status,
 		          start_date::text, due_date::text, completed_at,
 		          elapsed_minutes, version, created_by::text, created_at, updated_at
@@ -244,11 +246,13 @@ func (h *TaskHandler) Create(w http.ResponseWriter, r *http.Request) {
 func (h *TaskHandler) Patch(w http.ResponseWriter, r *http.Request) {
 	taskID := chi.URLParam(r, "taskId")
 	var req struct {
-		Title      *string `json:"title"`
-		TaskStatus *string `json:"task_status"`
-		Priority   *string `json:"priority"`
-		DueDate    *string `json:"due_date"`
-		Version    *int    `json:"version"`
+		Title       *string `json:"title"`
+		TaskStatus  *string `json:"task_status"`
+		Priority    *string `json:"priority"`
+		DueDate     *string `json:"due_date"`
+		Description *string `json:"description"`
+		ProjectID   *string `json:"project_id"`
+		Version     *int    `json:"version"`
 	}
 	if err := DecodeJSON(r, &req); err != nil {
 		WriteError(w, http.StatusBadRequest, "invalid JSON payload")
@@ -259,9 +263,12 @@ func (h *TaskHandler) Patch(w http.ResponseWriter, r *http.Request) {
 	err := h.DB.QueryRow(r.Context(), `
 		UPDATE wms.tasks
 		SET title       = COALESCE(NULLIF(trim($2::text), ''), title),
+		    description = COALESCE($7, description),
 		    task_status = COALESCE($3, task_status),
 		    priority    = COALESCE($4, priority),
 		    due_date    = CASE WHEN $5::text IS NULL THEN due_date ELSE NULLIF($5::text, '')::date END,
+		    project_id  = CASE WHEN $8::text IS NULL THEN project_id ELSE NULLIF($8::text, '')::uuid END,
+		    site_id     = CASE WHEN $8::text IS NULL THEN site_id ELSE NULL END,
 		    completed_at = CASE
 		        WHEN COALESCE($3, task_status) = 'completed' AND completed_at IS NULL THEN now()
 		        WHEN COALESCE($3, task_status) <> 'completed' THEN NULL
@@ -270,11 +277,11 @@ func (h *TaskHandler) Patch(w http.ResponseWriter, r *http.Request) {
 		    version     = version + 1
 		WHERE task_id = $1::uuid
 		  AND ($6::int IS NULL OR version = $6::int)
-		RETURNING task_id::text, project_id::text, site_id::text, parent_task_id::text,
+		RETURNING task_id::text, COALESCE(project_id::text, ''), site_id::text, parent_task_id::text,
 		          task_code, title, description, priority, task_status,
 		          start_date::text, due_date::text, completed_at,
 		          elapsed_minutes, version, created_by::text, created_at, updated_at
-	`, taskID, req.Title, req.TaskStatus, req.Priority, req.DueDate, req.Version).Scan(
+	`, taskID, req.Title, req.TaskStatus, req.Priority, req.DueDate, req.Version, req.Description, req.ProjectID).Scan(
 		&t.TaskID, &t.ProjectID, &t.SiteID, &t.ParentTaskID,
 		&t.TaskCode, &t.Title, &t.Description, &t.Priority, &t.TaskStatus,
 		&t.StartDate, &t.DueDate, &t.CompletedAt,
@@ -418,8 +425,22 @@ func (h *TaskHandler) ListComments(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *TaskHandler) UpdateComment(w http.ResponseWriter, r *http.Request) {
+	claims, _ := middleware.GetClaims(r.Context())
 	taskID := chi.URLParam(r, "taskId")
 	commentID := chi.URLParam(r, "commentId")
+
+	var ownerEmpID *string
+	if err := h.DB.QueryRow(r.Context(), `
+		SELECT employee_id::text FROM wms.task_comments
+		WHERE comment_id = $1::uuid AND task_id = $2::uuid
+	`, commentID, taskID).Scan(&ownerEmpID); err != nil {
+		WriteError(w, http.StatusNotFound, "comment not found")
+		return
+	}
+	if ownerEmpID == nil || *ownerEmpID != claims.EmployeeID {
+		WriteError(w, http.StatusForbidden, "you can only edit your own comments")
+		return
+	}
 
 	var req struct {
 		CommentText  string          `json:"comment_text"`
@@ -453,8 +474,22 @@ func (h *TaskHandler) UpdateComment(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *TaskHandler) DeleteComment(w http.ResponseWriter, r *http.Request) {
+	claims, _ := middleware.GetClaims(r.Context())
 	taskID := chi.URLParam(r, "taskId")
 	commentID := chi.URLParam(r, "commentId")
+
+	var ownerEmpID *string
+	if err := h.DB.QueryRow(r.Context(), `
+		SELECT employee_id::text FROM wms.task_comments
+		WHERE comment_id = $1::uuid AND task_id = $2::uuid
+	`, commentID, taskID).Scan(&ownerEmpID); err != nil {
+		WriteError(w, http.StatusNotFound, "comment not found")
+		return
+	}
+	if ownerEmpID == nil || *ownerEmpID != claims.EmployeeID {
+		WriteError(w, http.StatusForbidden, "you can only delete your own comments")
+		return
+	}
 
 	tag, err := h.DB.Exec(r.Context(), `
 		DELETE FROM wms.task_comments

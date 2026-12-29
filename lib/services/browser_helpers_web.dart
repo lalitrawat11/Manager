@@ -40,3 +40,21 @@ bool openBytesInBrowser(Uint8List bytes, String fileName, String mimeType) {
 }
 
 String? saveBytesToLocalFile(Uint8List bytes, String fileName) => null;
+
+/// Always triggers a browser file download (even for PDF/images).
+bool downloadBytesInBrowser(Uint8List bytes, String fileName, String mimeType) {
+  final blob = web.Blob(
+    <JSAny>[bytes.toJS].toJS,
+    web.BlobPropertyBag(type: mimeType),
+  );
+  final url = web.URL.createObjectURL(blob);
+  final anchor = web.document.createElement('a') as web.HTMLAnchorElement
+    ..href = url
+    ..download = fileName
+    ..rel = 'noopener';
+  anchor.click();
+  Future.delayed(const Duration(seconds: 30), () {
+    web.URL.revokeObjectURL(url);
+  });
+  return true;
+}

@@ -37,6 +37,10 @@ func Connect(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 		    ADD COLUMN IF NOT EXISTS parent_comment_id uuid REFERENCES wms.task_comments(comment_id) ON DELETE CASCADE
 	`)
 	_, _ = pool.Exec(pingCtx, `
+		ALTER TABLE wms.tasks
+		ALTER COLUMN project_id DROP NOT NULL;
+	`)
+	_, _ = pool.Exec(pingCtx, `
 		CREATE OR REPLACE FUNCTION wms.fn_auto_employee_code()
 		RETURNS trigger
 		LANGUAGE plpgsql
@@ -75,16 +79,14 @@ func Connect(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 		BEGIN
 		    IF NEW.project_code IS NULL OR btrim(NEW.project_code) = '' THEN
 		        PERFORM pg_advisory_xact_lock(hashtext('wms.projects.project_code'));
-		        SELECT GREATEST(
-		            COALESCE(
-		                MAX(NULLIF(regexp_replace(project_code, '[^0-9]', '', 'g'), '')::integer),
-		                100
-		            ) + 1,
-		            101
-		        )
+		        SELECT COALESCE(
+		            MAX(substring(project_code FROM '^PRO-([0-9]+)$')::integer),
+		            100
+		        ) + 1
 		        INTO next_num
-		        FROM wms.projects;
-		        NEW.project_code := next_num::text;
+		        FROM wms.projects
+		        WHERE project_code ~ '^PRO-[0-9]+$';
+		        NEW.project_code := 'PRO-' || next_num::text;
 		    END IF;
 		    RETURN NEW;
 		END;
@@ -96,6 +98,66 @@ func Connect(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 		    BEFORE INSERT ON wms.projects
 		    FOR EACH ROW
 		    EXECUTE FUNCTION wms.fn_auto_project_code();
+	`)
+	_, _ = pool.Exec(pingCtx, `
+		CREATE OR REPLACE FUNCTION wms.fn_auto_task_code()
+		RETURNS trigger
+		LANGUAGE plpgsql
+		AS $$
+		DECLARE
+		    next_num integer;
+		BEGIN
+		    IF NEW.task_code IS NULL OR btrim(NEW.task_code) = '' THEN
+		        PERFORM pg_advisory_xact_lock(hashtext('wms.tasks.task_code'));
+		        SELECT COALESCE(
+		            MAX(substring(task_code FROM '^TASK-([0-9]+)$')::integer),
+		            100
+		        ) + 1
+		        INTO next_num
+		        FROM wms.tasks
+		        WHERE task_code ~ '^TASK-[0-9]+$';
+		        NEW.task_code := 'TASK-' || next_num::text;
+		    END IF;
+		    RETURN NEW;
+		END;
+		$$;
+	`)
+	_, _ = pool.Exec(pingCtx, `
+		DROP TRIGGER IF EXISTS trg_tasks_auto_code ON wms.tasks;
+		CREATE TRIGGER trg_tasks_auto_code
+		    BEFORE INSERT ON wms.tasks
+		    FOR EACH ROW
+		    EXECUTE FUNCTION wms.fn_auto_task_code();
+	`)
+	_, _ = pool.Exec(pingCtx, `
+		CREATE OR REPLACE FUNCTION wms.fn_auto_site_code()
+		RETURNS trigger
+		LANGUAGE plpgsql
+		AS $$
+		DECLARE
+		    next_num integer;
+		BEGIN
+		    IF NEW.site_code IS NULL OR btrim(NEW.site_code) = '' THEN
+		        PERFORM pg_advisory_xact_lock(hashtext('wms.sites.site_code'));
+		        SELECT COALESCE(
+		            MAX(substring(site_code FROM '^SITE-([0-9]+)$')::integer),
+		            100
+		        ) + 1
+		        INTO next_num
+		        FROM wms.sites
+		        WHERE site_code ~ '^SITE-[0-9]+$';
+		        NEW.site_code := 'SITE-' || next_num::text;
+		    END IF;
+		    RETURN NEW;
+		END;
+		$$;
+	`)
+	_, _ = pool.Exec(pingCtx, `
+		DROP TRIGGER IF EXISTS trg_sites_auto_code ON wms.sites;
+		CREATE TRIGGER trg_sites_auto_code
+		    BEFORE INSERT ON wms.sites
+		    FOR EACH ROW
+		    EXECUTE FUNCTION wms.fn_auto_site_code();
 	`)
 
 	return pool, nil

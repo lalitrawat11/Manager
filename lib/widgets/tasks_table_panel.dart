@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../models/work_models.dart';
+import '../services/report_exporter.dart';
 import '../theme/app_theme.dart';
 import 'avatar_stack.dart';
 import 'create_task_modal.dart';
@@ -68,6 +69,7 @@ class TasksTablePanel extends StatefulWidget {
     required String projectCode,
     required String assignee,
     List<TeamMember> assignees,
+    List<String> subtaskTitles,
     required TaskPriority priority,
     required TaskStatus status,
     String? siteId,
@@ -94,14 +96,24 @@ class TasksTablePanel extends StatefulWidget {
 
 class _TasksTablePanelState extends State<TasksTablePanel> {
   final TextEditingController _searchCtrl = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
+  final LayerLink _filterBarLink = LayerLink();
+  final OverlayPortalController _filterSuggestOverlay =
+      OverlayPortalController();
+  final Object _filterTapGroup = Object();
+  final TextEditingController _quickSubtaskCtrl = TextEditingController();
   final ScrollController _pageScrollCtrl = ScrollController();
   TaskViewMode _viewMode = TaskViewMode.board;
   TaskStatus _mobileStage = TaskStatus.todo;
   bool _mobileFilterExpanded = false;
   BoardDisplayOptions _displayOptions = const BoardDisplayOptions();
+  final Set<String> _expandedParentIds = <String>{};
+  String? _addingSubtaskParentId;
 
   String _searchQuery = '';
+  String? _activeFilterField; // 'status' | 'priority' | 'assignee'
   String _projectFilter = 'ALL';
+  TaskPriority? _priorityFilter;
   TaskSortColumn _sortColumn = TaskSortColumn.dueDate;
   bool _sortAsc = true;
 
@@ -124,12 +136,14 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
   @override
   void dispose() {
     _searchCtrl.dispose();
+    _searchFocusNode.dispose();
+    _quickSubtaskCtrl.dispose();
     _pageScrollCtrl.dispose();
     super.dispose();
   }
 
   List<WorkTask> _filteredAndSorted() {
-    final q = _searchQuery.trim().toLowerCase();
+    final q = _activeFilterField != null ? '' : _searchQuery.trim().toLowerCase();
     final filtered = widget.tasks.where((t) {
       if (widget.statusFilter != null && t.status != widget.statusFilter) {
         return false;
@@ -140,9 +154,19 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
       if (widget.openOnly && t.status == TaskStatus.done) {
         return false;
       }
-      if (widget.assigneeFilter != null &&
-          t.assignee != widget.assigneeFilter &&
-          !t.collaborators.any((m) => m.name == widget.assigneeFilter)) {
+      if (widget.assigneeFilter != null) {
+        if (widget.assigneeFilter == '__unassigned__') {
+          if (t.collaborators.isNotEmpty &&
+              t.assignee.trim().isNotEmpty &&
+              t.assignee != 'Unassigned') {
+            return false;
+          }
+        } else if (t.assignee != widget.assigneeFilter &&
+            !t.collaborators.any((m) => m.name == widget.assigneeFilter)) {
+          return false;
+        }
+      }
+      if (_priorityFilter != null && t.priority != _priorityFilter) {
         return false;
       }
       if (_projectFilter != 'ALL' && t.projectCode != _projectFilter) {
@@ -304,6 +328,801 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
     );
   }
 
+  void _exportTasks(List<WorkTask> rows, ExportFormat format) {
+    final filters = <String>[];
+    if (_projectFilter != 'ALL') filters.add('Project: $_projectFilter');
+    if (_searchQuery.trim().isNotEmpty) {
+      filters.add('Search: "${_searchQuery.trim()}"');
+    }
+    if (widget.statusFilter != null) {
+      filters.add('Status: ${widget.statusFilter!.label}');
+    }
+    if (widget.overdueOnly) filters.add('Overdue only');
+    if (widget.openOnly) filters.add('Open tasks');
+    if (widget.assigneeFilter != null) {
+      filters.add('Assignee: ${widget.assigneeFilter}');
+    }
+
+    final table = ReportExporter.buildTasksTable(
+      rows,
+      filterDescription: filters.isEmpty ? 'All tasks' : filters.join(', '),
+    );
+    final result = ReportExporter.export(table, format);
+    if (!mounted) return;
+    final msg = result.downloadedInBrowser
+        ? 'Exported ${rows.length} tasks to ${result.fileName}'
+        : (result.savedPath != null
+            ? 'Saved ${result.fileName} to ${result.savedPath}'
+            : 'Failed to save ${result.fileName}');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg)),
+    );
+  }
+
+  int get _activeFilterCount {
+    var count = 0;
+    if (widget.statusFilter != null) count++;
+    if (_priorityFilter != null) count++;
+    if (widget.assigneeFilter != null) count++;
+    if (widget.overdueOnly) count++;
+    if (widget.openOnly) count++;
+    return count;
+  }
+
+  Future<void> _showFilterDialog() async {
+    TaskStatus? status = widget.statusFilter;
+    TaskPriority? priority = _priorityFilter;
+    String? assignee = widget.assigneeFilter;
+    var overdueOnly = widget.overdueOnly;
+    var openOnly = widget.openOnly;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          Widget pill(String label, bool selected, VoidCallback onTap) {
+            return InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(999),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? AppColors.primarySoft
+                      : AppColors.surfaceSubtle,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: selected ? AppColors.primary : AppColors.border,
+                  ),
+                ),
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    color: selected
+                        ? AppColors.primary
+                        : AppColors.textSecondary,
+                  ),
+                ),
+              ),
+            );
+          }
+
+          return AlertDialog(
+            backgroundColor: AppColors.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(5),
+              side: BorderSide(color: AppColors.border),
+            ),
+            title: Row(
+              children: [
+                Icon(Icons.filter_list_rounded,
+                    size: 18, color: AppColors.primary),
+                const SizedBox(width: 8),
+                const Text('Filter Tasks', style: TextStyle(fontSize: 16)),
+              ],
+            ),
+            content: SizedBox(
+              width: 420,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Status',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        pill('All', status == null,
+                            () => setDialogState(() => status = null)),
+                        ...TaskStatus.values.map(
+                          (s) => pill(
+                            s.label,
+                            status == s,
+                            () => setDialogState(() => status = s),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Priority',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        pill('All', priority == null,
+                            () => setDialogState(() => priority = null)),
+                        ...TaskPriority.values.map(
+                          (p) => pill(
+                            p.label,
+                            priority == p,
+                            () => setDialogState(() => priority = p),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Assignee',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        pill('All', assignee == null,
+                            () => setDialogState(() => assignee = null)),
+                        pill(
+                          'Unassigned',
+                          assignee == '__unassigned__',
+                          () => setDialogState(
+                              () => assignee = '__unassigned__'),
+                        ),
+                        ...kWorkspaceMembers.map(
+                          (m) => pill(
+                            m.name,
+                            assignee == m.name,
+                            () => setDialogState(() => assignee = m.name),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    const Divider(),
+                    CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: const Text('Overdue only',
+                          style: TextStyle(fontSize: 13)),
+                      value: overdueOnly,
+                      onChanged: (v) =>
+                          setDialogState(() => overdueOnly = v ?? false),
+                    ),
+                    CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: const Text('Open tasks only (hide Done)',
+                          style: TextStyle(fontSize: 13)),
+                      value: openOnly,
+                      onChanged: (v) =>
+                          setDialogState(() => openOnly = v ?? false),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  setDialogState(() {
+                    status = null;
+                    priority = null;
+                    assignee = null;
+                    overdueOnly = false;
+                    openOnly = false;
+                  });
+                },
+                child: const Text('Clear all'),
+              ),
+              OutlinedButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  setState(() => _priorityFilter = priority);
+                  widget.onStatusFilterChanged(status);
+                  widget.onAssigneeFilterChanged?.call(assignee);
+                  widget.onOverdueOnlyChanged?.call(overdueOnly);
+                  widget.onOpenOnlyChanged?.call(openOnly);
+                  Navigator.of(ctx).pop();
+                },
+                child: const Text('Apply'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  List<({String label, VoidCallback onPick})> _filterFieldOptions() {
+    final q = _searchQuery.trim().toLowerCase();
+    if (_activeFilterField == 'status') {
+      return TaskStatus.values
+          .where((s) => q.isEmpty || s.label.toLowerCase().contains(q))
+          .map((s) => (
+                label: s.label,
+                onPick: () {
+                  widget.onStatusFilterChanged(s);
+                  _clearFilterInputMode();
+                },
+              ))
+          .toList();
+    }
+    if (_activeFilterField == 'priority') {
+      return TaskPriority.values
+          .where((p) => q.isEmpty || p.label.toLowerCase().contains(q))
+          .map((p) => (
+                label: p.label,
+                onPick: () {
+                  setState(() => _priorityFilter = p);
+                  _clearFilterInputMode();
+                },
+              ))
+          .toList();
+    }
+    if (_activeFilterField == 'assignee') {
+      final list = <({String label, VoidCallback onPick})>[];
+      if (q.isEmpty || 'unassigned'.contains(q)) {
+        list.add((
+          label: 'Unassigned',
+          onPick: () {
+            widget.onAssigneeFilterChanged?.call('__unassigned__');
+            _clearFilterInputMode();
+          },
+        ));
+      }
+      for (final m in kWorkspaceMembers) {
+        if (q.isEmpty || m.name.toLowerCase().contains(q)) {
+          list.add((
+            label: m.name,
+            onPick: () {
+              widget.onAssigneeFilterChanged?.call(m.name);
+              _clearFilterInputMode();
+            },
+          ));
+        }
+      }
+      return list;
+    }
+    return const [];
+  }
+
+  void _clearFilterInputMode() {
+    _searchCtrl.clear();
+    if (_filterSuggestOverlay.isShowing) _filterSuggestOverlay.hide();
+    setState(() {
+      _searchQuery = '';
+      _activeFilterField = null;
+    });
+  }
+
+  Widget _buildFilterSuggestOverlay(BuildContext context) {
+    final options = _filterFieldOptions();
+    return CompositedTransformFollower(
+      link: _filterBarLink,
+      showWhenUnlinked: false,
+      targetAnchor: Alignment.bottomLeft,
+      followerAnchor: Alignment.topLeft,
+      offset: const Offset(0, 4),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: TapRegion(
+          groupId: _filterTapGroup,
+          onTapOutside: (_) {
+            if (_filterSuggestOverlay.isShowing) {
+              _filterSuggestOverlay.hide();
+            }
+          },
+          child: Material(
+            elevation: 8,
+            shadowColor: Colors.black.withValues(alpha: 0.16),
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(5),
+            clipBehavior: Clip.antiAlias,
+            child: Container(
+              width: 260,
+              constraints: const BoxConstraints(maxHeight: 168),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(5),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: options.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 10),
+                      child: Text(
+                        'No matching options',
+                        style: TextStyle(
+                            fontSize: 12.5, color: AppColors.textMuted),
+                      ),
+                    )
+                  : ListView.separated(
+                      padding: EdgeInsets.zero,
+                      shrinkWrap: true,
+                      itemCount: options.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (_, idx) {
+                        final opt = options[idx];
+                        return InkWell(
+                          onTap: opt.onPick,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 9),
+                            child: Text(
+                              opt.label,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSmallFilterTag(String label, VoidCallback onRemove) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(9, 3, 6, 3),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceSubtle,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w500,
+              color: AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(width: 4),
+          InkWell(
+            onTap: onRemove,
+            borderRadius: BorderRadius.circular(999),
+            child: Icon(Icons.close_rounded,
+                size: 13, color: AppColors.textMuted),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDesktopFilterBar() {
+    final fieldLabel = switch (_activeFilterField) {
+      'status' => 'Status:',
+      'priority' => 'Priority:',
+      'assignee' => 'Assignee:',
+      _ => null,
+    };
+    final hint = switch (_activeFilterField) {
+      'status' => 'Type status...',
+      'priority' => 'Type priority...',
+      'assignee' => 'Type assignee name...',
+      _ => 'Filter tickets, keys, people...',
+    };
+
+    return TapRegion(
+      groupId: _filterTapGroup,
+      child: CompositedTransformTarget(
+        link: _filterBarLink,
+        child: OverlayPortal(
+          controller: _filterSuggestOverlay,
+          overlayChildBuilder: _buildFilterSuggestOverlay,
+          child: Container(
+            width: 270,
+            height: 36,
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(5),
+              border: Border.all(
+                color: _activeFilterField != null
+                    ? AppColors.primary
+                    : AppColors.border,
+              ),
+            ),
+            child: Row(
+              children: [
+                PopupMenuButton<String>(
+                  tooltip: 'Filter by field',
+                  onSelected: (val) {
+                    if (val == 'overdue') {
+                      widget.onOverdueOnlyChanged?.call(!widget.overdueOnly);
+                      return;
+                    }
+                    if (val == 'open') {
+                      widget.onOpenOnlyChanged?.call(!widget.openOnly);
+                      return;
+                    }
+                    _searchCtrl.clear();
+                    setState(() {
+                      _activeFilterField = val;
+                      _searchQuery = '';
+                    });
+                    _searchFocusNode.requestFocus();
+                    if (!_filterSuggestOverlay.isShowing) {
+                      _filterSuggestOverlay.show();
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    PopupMenuItem<String>(
+                      value: 'status',
+                      height: 36,
+                      child: Row(
+                        children: [
+                          Icon(Icons.radio_button_checked_rounded,
+                              size: 15, color: AppColors.textSecondary),
+                          const SizedBox(width: 8),
+                          const Text('Status', style: TextStyle(fontSize: 13)),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem<String>(
+                      value: 'priority',
+                      height: 36,
+                      child: Row(
+                        children: [
+                          Icon(Icons.flag_outlined,
+                              size: 15, color: AppColors.textSecondary),
+                          const SizedBox(width: 8),
+                          const Text('Priority',
+                              style: TextStyle(fontSize: 13)),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem<String>(
+                      value: 'assignee',
+                      height: 36,
+                      child: Row(
+                        children: [
+                          Icon(Icons.person_outline_rounded,
+                              size: 15, color: AppColors.textSecondary),
+                          const SizedBox(width: 8),
+                          const Text('Assignee',
+                              style: TextStyle(fontSize: 13)),
+                        ],
+                      ),
+                    ),
+                    const PopupMenuDivider(),
+                    PopupMenuItem<String>(
+                      value: 'overdue',
+                      height: 36,
+                      child: Row(
+                        children: [
+                          Icon(
+                            widget.overdueOnly
+                                ? Icons.check_box_rounded
+                                : Icons.check_box_outline_blank_rounded,
+                            size: 16,
+                            color: widget.overdueOnly
+                                ? AppColors.primary
+                                : AppColors.textMuted,
+                          ),
+                          const SizedBox(width: 8),
+                          const Text('Overdue only',
+                              style: TextStyle(fontSize: 13)),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem<String>(
+                      value: 'open',
+                      height: 36,
+                      child: Row(
+                        children: [
+                          Icon(
+                            widget.openOnly
+                                ? Icons.check_box_rounded
+                                : Icons.check_box_outline_blank_rounded,
+                            size: 16,
+                            color: widget.openOnly
+                                ? AppColors.primary
+                                : AppColors.textMuted,
+                          ),
+                          const SizedBox(width: 8),
+                          const Text('Open tasks only',
+                              style: TextStyle(fontSize: 13)),
+                        ],
+                      ),
+                    ),
+                  ],
+                  child: SizedBox(
+                    width: 34,
+                    height: 34,
+                    child: Icon(
+                      Icons.filter_list_rounded,
+                      size: 18,
+                      color: (_activeFilterField != null ||
+                              _activeFilterCount > 0)
+                          ? AppColors.primary
+                          : AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+                if (fieldLabel != null)
+                  Container(
+                    margin: const EdgeInsets.only(right: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceSubtle,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      fieldLabel,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                Expanded(
+                  child: TextField(
+                    controller: _searchCtrl,
+                    focusNode: _searchFocusNode,
+                    maxLines: 1,
+                    style:
+                        TextStyle(fontSize: 13, color: AppColors.textPrimary),
+                    onChanged: (v) {
+                      setState(() => _searchQuery = v);
+                      if (_activeFilterField != null &&
+                          !_filterSuggestOverlay.isShowing) {
+                        _filterSuggestOverlay.show();
+                      }
+                    },
+                    onTap: () {
+                      if (_activeFilterField != null &&
+                          !_filterSuggestOverlay.isShowing) {
+                        _filterSuggestOverlay.show();
+                      }
+                    },
+                    onSubmitted: (_) {
+                      if (_activeFilterField != null) {
+                        final opts = _filterFieldOptions();
+                        if (opts.isNotEmpty) opts.first.onPick();
+                      }
+                    },
+                    decoration: InputDecoration(
+                      isDense: true,
+                      filled: false,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      hintText: hint,
+                      hintStyle: TextStyle(
+                        fontSize: 13,
+                        color: AppColors.textMuted,
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                    ),
+                  ),
+                ),
+                if (_searchQuery.isNotEmpty || _activeFilterField != null)
+                  InkWell(
+                    onTap: _clearFilterInputMode,
+                    borderRadius: BorderRadius.circular(4),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Icon(Icons.close_rounded,
+                          size: 15, color: AppColors.textMuted),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProjectFilterMenu(
+    List<String> projects, {
+    required bool compact,
+  }) {
+    final current =
+        projects.contains(_projectFilter) ? _projectFilter : 'ALL';
+    final label = current == 'ALL'
+        ? (compact ? 'All' : 'All Projects')
+        : current;
+    return PopupMenuButton<String>(
+      tooltip: 'Filter by project',
+      onSelected: (v) {
+        setState(() => _projectFilter = v);
+        widget.onProjectFilterChanged?.call(v == 'ALL' ? null : v);
+      },
+      itemBuilder: (_) => projects
+          .map(
+            (p) => PopupMenuItem<String>(
+              value: p,
+              height: 36,
+              child: Row(
+                children: [
+                  if (p == current)
+                    Icon(Icons.check_rounded,
+                        size: 15, color: AppColors.primary)
+                  else
+                    const SizedBox(width: 15),
+                  const SizedBox(width: 8),
+                  Text(
+                    p == 'ALL' ? 'All Projects' : p,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight:
+                          p == current ? FontWeight.w600 : FontWeight.w400,
+                      color: p == current
+                          ? AppColors.primary
+                          : AppColors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          )
+          .toList(),
+      child: Container(
+        width: compact ? 96 : 142,
+        height: 36,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(5),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: compact ? 12.5 : 13,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+            Icon(Icons.arrow_drop_down_rounded,
+                size: 18, color: AppColors.textSecondary),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildExportButton(List<WorkTask> rows, {required bool iconOnly}) {
+    return PopupMenuButton<ExportFormat>(
+      tooltip: 'Export tasks (CSV, Excel, PDF)',
+      onSelected: (fmt) => _exportTasks(rows, fmt),
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          value: ExportFormat.csv,
+          child: Row(
+            children: [
+              Icon(Icons.table_rows_outlined,
+                  size: 16, color: AppColors.textSecondary),
+              const SizedBox(width: 8),
+              const Text('Export as CSV (.csv)'),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: ExportFormat.xlsx,
+          child: Row(
+            children: [
+              Icon(Icons.grid_on_rounded, size: 16, color: AppColors.emerald),
+              const SizedBox(width: 8),
+              const Text('Export as Excel (.xlsx)'),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: ExportFormat.pdf,
+          child: Row(
+            children: [
+              Icon(Icons.picture_as_pdf_outlined,
+                  size: 16, color: AppColors.alertRed),
+              const SizedBox(width: 8),
+              const Text('Export as PDF (.pdf)'),
+            ],
+          ),
+        ),
+      ],
+      child: iconOnly
+          ? Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(5),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Icon(
+                Icons.download_rounded,
+                size: 18,
+                color: AppColors.textPrimary,
+              ),
+            )
+          : Container(
+              height: 40,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(5),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.download_rounded,
+                      size: 16, color: AppColors.textPrimary),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Export',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  Icon(Icons.keyboard_arrow_down_rounded,
+                      size: 16, color: AppColors.textMuted),
+                ],
+              ),
+            ),
+    );
+  }
+
   Future<void> _showNewTaskDialog(
       {TaskStatus initialStatus = TaskStatus.todo}) async {
     await showCreateTaskModal(
@@ -424,42 +1243,9 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                           ),
                           const Spacer(),
                           if (widget.lockedProjectCode == null)
-                            SizedBox(
-                              width: 96,
-                              height: 36,
-                              child: DropdownButtonFormField<String>(
-                                initialValue: projects.contains(_projectFilter)
-                                    ? _projectFilter
-                                    : 'ALL',
-                                isDense: true,
-                                isExpanded: true,
-                                decoration: const InputDecoration(
-                                  contentPadding: EdgeInsets.symmetric(
-                                      horizontal: 10, vertical: 6),
-                                ),
-                                items: projects
-                                    .map(
-                                      (p) => DropdownMenuItem(
-                                        value: p,
-                                        child: Text(
-                                          p == 'ALL' ? 'All' : p,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style:
-                                              const TextStyle(fontSize: 12.5),
-                                        ),
-                                      ),
-                                    )
-                                    .toList(),
-                                onChanged: (v) {
-                                  if (v != null) {
-                                    setState(() => _projectFilter = v);
-                                    widget.onProjectFilterChanged
-                                        ?.call(v == 'ALL' ? null : v);
-                                  }
-                                },
-                              ),
-                            ),
+                            _buildProjectFilterMenu(projects, compact: true),
+                          const SizedBox(width: 8),
+                          _buildExportButton(rows, iconOnly: true),
                           if (widget.canCreateTask) ...[
                             const SizedBox(width: 8),
                             Tooltip(
@@ -545,118 +1331,90 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                   ],
                 ),
               ],
-            ] else
-              Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            SizedBox(
-              width: 240,
-              child: TextField(
-                controller: _searchCtrl,
-                onChanged: (v) => setState(() => _searchQuery = v),
-                decoration: InputDecoration(
-                  hintText: 'Filter tickets, keys, people...',
-                  prefixIcon: const Icon(Icons.filter_list_rounded, size: 18),
-                  suffixIcon: _searchQuery.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.close, size: 16),
-                          onPressed: () {
-                            _searchCtrl.clear();
-                            setState(() => _searchQuery = '');
-                          },
-                        )
-                      : null,
-                ),
+            ] else ...[
+              Row(
+                children: [
+                  _buildDesktopFilterBar(),
+                  const SizedBox(width: 10),
+                  if (widget.lockedProjectCode == null) ...[
+                    _buildProjectFilterMenu(projects, compact: false),
+                    const SizedBox(width: 10),
+                  ],
+                  if (widget.canCreateTask) ...[
+                    SizedBox(
+                      height: 36,
+                      child: FilledButton.icon(
+                        onPressed: () => _showNewTaskDialog(),
+                        icon: const Icon(Icons.add, size: 17),
+                        label: const Text('Create'),
+                      ),
+                    ),
+                  ],
+                  const Spacer(),
+                  _buildExportButton(rows, iconOnly: false),
+                ],
               ),
-            ),
-            if (widget.lockedProjectCode == null)
-              SizedBox(
-                width: 142,
-                child: DropdownButtonFormField<String>(
-                  initialValue: projects.contains(_projectFilter)
-                      ? _projectFilter
-                      : 'ALL',
-                  isDense: true,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    contentPadding:
-                        EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                  ),
-                  items: projects
-                      .map(
-                        (p) => DropdownMenuItem(
-                          value: p,
+              if (_activeFilterCount > 0) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (widget.statusFilter != null)
+                      _buildSmallFilterTag(
+                        'Status: ${widget.statusFilter!.label}',
+                        () => widget.onStatusFilterChanged(null),
+                      ),
+                    if (_priorityFilter != null)
+                      _buildSmallFilterTag(
+                        'Priority: ${_priorityFilter!.label}',
+                        () => setState(() => _priorityFilter = null),
+                      ),
+                    if (widget.assigneeFilter != null)
+                      _buildSmallFilterTag(
+                        widget.assigneeFilter == '__unassigned__'
+                            ? 'Assignee: Unassigned'
+                            : 'Assignee: ${widget.assigneeFilter}',
+                        () => widget.onAssigneeFilterChanged?.call(null),
+                      ),
+                    if (widget.overdueOnly)
+                      _buildSmallFilterTag(
+                        'Overdue only',
+                        () => widget.onOverdueOnlyChanged?.call(false),
+                      ),
+                    if (widget.openOnly)
+                      _buildSmallFilterTag(
+                        'Open tasks',
+                        () => widget.onOpenOnlyChanged?.call(false),
+                      ),
+                    if (_activeFilterCount > 1)
+                      InkWell(
+                        onTap: () {
+                          setState(() => _priorityFilter = null);
+                          widget.onStatusFilterChanged(null);
+                          widget.onAssigneeFilterChanged?.call(null);
+                          widget.onOverdueOnlyChanged?.call(false);
+                          widget.onOpenOnlyChanged?.call(false);
+                        },
+                        borderRadius: BorderRadius.circular(4),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 3),
                           child: Text(
-                            p == 'ALL' ? 'All Projects' : p,
-                            overflow: TextOverflow.ellipsis,
+                            'Clear all',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.textMuted,
+                            ),
                           ),
                         ),
-                      )
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) {
-                      setState(() => _projectFilter = v);
-                      widget.onProjectFilterChanged
-                          ?.call(v == 'ALL' ? null : v);
-                    }
-                  },
+                      ),
+                  ],
                 ),
-              ),
-            if (widget.statusFilter != null)
-              InputChip(
-                label: Text('Status: ${widget.statusFilter!.label}'),
-                onDeleted: () => widget.onStatusFilterChanged(null),
-                backgroundColor: AppColors.primarySoft,
-                labelStyle: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primary,
-                ),
-              ),
-            if (widget.overdueOnly)
-              InputChip(
-                label: const Text('Overdue only'),
-                onDeleted: () => widget.onOverdueOnlyChanged?.call(false),
-                backgroundColor: AppColors.alertRedTint,
-                labelStyle: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.alertRed,
-                ),
-              ),
-            if (widget.openOnly)
-              InputChip(
-                label: const Text('Open tasks'),
-                onDeleted: () => widget.onOpenOnlyChanged?.call(false),
-                backgroundColor: AppColors.primarySoft,
-                labelStyle: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primary,
-                ),
-              ),
-            if (widget.assigneeFilter != null)
-              InputChip(
-                label: Text('Person: ${widget.assigneeFilter}'),
-                onDeleted: () => widget.onAssigneeFilterChanged?.call(null),
-                backgroundColor: AppColors.primarySoft,
-                labelStyle: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.primary,
-                ),
-              ),
-
-            if (widget.canCreateTask)
-              FilledButton.icon(
-                onPressed: () => _showNewTaskDialog(),
-                icon: const Icon(Icons.add, size: 17),
-                label: const Text('Create'),
-              ),
-          ],
-        ),
+              ],
+            ],
         const SizedBox(height: 12),
 
         // Mobile: Stage tabs (TO-DO, Progress, DONE, + active extra stages) instead of Board/List/Timeline
@@ -1003,7 +1761,215 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
     );
   }
 
+  void _submitQuickSubtask(WorkTask parent) {
+    final title = _quickSubtaskCtrl.text.trim();
+    if (title.isEmpty) return;
+    widget.onCreateTask(
+      title: title,
+      projectCode: parent.projectCode,
+      assignee: '',
+      assignees: const <TeamMember>[],
+      priority: TaskPriority.medium,
+      status: TaskStatus.todo,
+      siteId: parent.siteId,
+      parentTaskId: parent.id,
+    );
+    setState(() {
+      _quickSubtaskCtrl.clear();
+      _addingSubtaskParentId = null;
+      _expandedParentIds.add(parent.id);
+    });
+  }
+
+  Widget _buildQuickSubtaskRow(WorkTask parent) {
+    return Container(
+      color: AppColors.surfaceSubtle.withValues(alpha: 0.5),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
+          const SizedBox(width: 30),
+          Icon(Icons.account_tree_outlined,
+              size: 15, color: AppColors.primary),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 360,
+            height: 32,
+            child: TextField(
+              controller: _quickSubtaskCtrl,
+              autofocus: true,
+              expands: true,
+              maxLines: null,
+              minLines: null,
+              textAlignVertical: TextAlignVertical.center,
+              style: TextStyle(fontSize: 13, color: AppColors.textPrimary),
+              decoration: InputDecoration(
+                hintText: 'What needs to be done?',
+                hintStyle: TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+                filled: true,
+                fillColor: AppColors.surface,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(5),
+                  borderSide: BorderSide(color: AppColors.border),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(5),
+                  borderSide: BorderSide(color: AppColors.border),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(5),
+                  borderSide: BorderSide(color: AppColors.primary, width: 1.3),
+                ),
+              ),
+              onSubmitted: (_) => _submitQuickSubtask(parent),
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            height: 32,
+            child: FilledButton(
+              onPressed: () => _submitQuickSubtask(parent),
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                minimumSize: const Size(0, 32),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(5),
+                ),
+                textStyle: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              child: const Text('Create'),
+            ),
+          ),
+          const SizedBox(width: 6),
+          SizedBox(
+            height: 32,
+            child: OutlinedButton(
+              onPressed: () => setState(() {
+                _quickSubtaskCtrl.clear();
+                _addingSubtaskParentId = null;
+              }),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                minimumSize: const Size(0, 32),
+                side: BorderSide(color: AppColors.border),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(5),
+                ),
+                textStyle: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              child: const Text('Cancel'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildListView(List<WorkTask> rows) {
+    final rowIds = rows.map((t) => t.id).toSet();
+    final childrenByParent = <String, List<WorkTask>>{};
+    final topLevel = <WorkTask>[];
+    for (final t in rows) {
+      final pid = t.parentTaskId;
+      if (pid != null && pid.isNotEmpty && rowIds.contains(pid)) {
+        childrenByParent.putIfAbsent(pid, () => <WorkTask>[]).add(t);
+      } else {
+        topLevel.add(t);
+      }
+    }
+    final parentIdsWithChildren = childrenByParent.keys.toSet();
+    final allExpanded = parentIdsWithChildren.isNotEmpty &&
+        parentIdsWithChildren.every(_expandedParentIds.contains);
+
+    Widget buildRow(
+      WorkTask task, {
+      required bool isSubtask,
+      required bool hasSubtasks,
+      required bool isExpanded,
+    }) {
+      return _JiraTaskRow(
+        task: task,
+        isSelected: task.id == widget.selectedTaskId,
+        isSubtask: isSubtask,
+        hasSubtasks: hasSubtasks,
+        isExpanded: isExpanded,
+        onToggleExpand: hasSubtasks
+            ? () => setState(() {
+                  if (_expandedParentIds.contains(task.id)) {
+                    _expandedParentIds.remove(task.id);
+                    if (_addingSubtaskParentId == task.id) {
+                      _addingSubtaskParentId = null;
+                    }
+                  } else {
+                    _expandedParentIds.add(task.id);
+                  }
+                })
+            : null,
+        onQuickAddSubtask: (!isSubtask &&
+                task.parentTaskId == null &&
+                widget.canCreateTask)
+            ? () => setState(() {
+                  _expandedParentIds.add(task.id);
+                  _quickSubtaskCtrl.clear();
+                  _addingSubtaskParentId = task.id;
+                })
+            : null,
+        onTap: () => widget.onSelectTask(task),
+        onStatusChanged: (s) => widget.onUpdateTaskStatus(task, s),
+        onPriorityChanged: widget.onUpdateTaskPriority != null
+            ? (p) => widget.onUpdateTaskPriority!(task, p)
+            : null,
+        onDueDateChanged: widget.onUpdateTaskDueDate != null
+            ? (d) => widget.onUpdateTaskDueDate!(task, d)
+            : null,
+        onElapsedMinutesChanged: widget.onUpdateTaskElapsedMinutes != null
+            ? (m) => widget.onUpdateTaskElapsedMinutes!(task, m)
+            : null,
+        onToggleAssignee: widget.onToggleTaskAssignee != null
+            ? (m) => widget.onToggleTaskAssignee!(task, m)
+            : null,
+        onTitleChanged: widget.onUpdateTaskTitle != null
+            ? (title) => widget.onUpdateTaskTitle!(task, title)
+            : null,
+      );
+    }
+
+    final listWidgets = <Widget>[];
+    for (final parent in topLevel) {
+      final children = childrenByParent[parent.id] ?? const <WorkTask>[];
+      final hasChildren = children.isNotEmpty;
+      final isExpanded = _expandedParentIds.contains(parent.id);
+      if (listWidgets.isNotEmpty) listWidgets.add(const Divider());
+      listWidgets.add(buildRow(
+        parent,
+        isSubtask: false,
+        hasSubtasks: hasChildren,
+        isExpanded: isExpanded,
+      ));
+      if (isExpanded) {
+        for (final sub in children) {
+          listWidgets.add(const Divider());
+          listWidgets.add(buildRow(
+            sub,
+            isSubtask: true,
+            hasSubtasks: false,
+            isExpanded: false,
+          ));
+        }
+        if (_addingSubtaskParentId == parent.id) {
+          listWidgets.add(const Divider());
+          listWidgets.add(_buildQuickSubtaskRow(parent));
+        }
+      }
+    }
+
     return Container(
       decoration: BoxDecoration(
         color: AppColors.surface,
@@ -1014,7 +1980,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final tableWidth =
-              constraints.maxWidth > 1240 ? constraints.maxWidth : 1240.0;
+              constraints.maxWidth > 1330 ? constraints.maxWidth : 1330.0;
           return SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: SizedBox(
@@ -1028,19 +1994,51 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                         horizontal: 16, vertical: 11),
                     child: Row(
                       children: [
-                        _SortableHeader(
-                          label: 'CODE',
-                          width: 92,
-                          active: _sortColumn == TaskSortColumn.code,
-                          asc: _sortAsc,
-                          onTap: () => _toggleSort(TaskSortColumn.code),
-                        ),
                         Expanded(
-                          child: _SortableHeader(
-                            label: 'NAME',
-                            active: _sortColumn == TaskSortColumn.title,
-                            asc: _sortAsc,
-                            onTap: () => _toggleSort(TaskSortColumn.title),
+                          child: Row(
+                            children: [
+                              if (parentIdsWithChildren.isNotEmpty)
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(4),
+                                  onTap: () => setState(() {
+                                    if (allExpanded) {
+                                      _expandedParentIds
+                                          .removeAll(parentIdsWithChildren);
+                                      _addingSubtaskParentId = null;
+                                    } else {
+                                      _expandedParentIds
+                                          .addAll(parentIdsWithChildren);
+                                    }
+                                  }),
+                                  child: Tooltip(
+                                    message: allExpanded
+                                        ? 'Collapse all subtasks'
+                                        : 'Expand all subtasks',
+                                    child: SizedBox(
+                                      width: 22,
+                                      height: 22,
+                                      child: Icon(
+                                        allExpanded
+                                            ? Icons.keyboard_arrow_down_rounded
+                                            : Icons
+                                                .keyboard_arrow_right_rounded,
+                                        size: 16,
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              else
+                                const SizedBox(width: 22),
+                              const SizedBox(width: 4),
+                              _SortableHeader(
+                                label: 'WORK',
+                                active: _sortColumn == TaskSortColumn.title ||
+                                    _sortColumn == TaskSortColumn.code,
+                                asc: _sortAsc,
+                                onTap: () => _toggleSort(TaskSortColumn.title),
+                              ),
+                            ],
                           ),
                         ),
                         SizedBox(
@@ -1110,6 +2108,18 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                           ),
                         ),
                         SizedBox(
+                          width: 90,
+                          child: Text(
+                            'CREATED',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.5,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ),
+                        SizedBox(
                           width: 82,
                           child: Text(
                             'START',
@@ -1145,7 +2155,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                   const Divider(),
                   if (rows.isEmpty)
                     Padding(
-                      padding: EdgeInsets.all(28),
+                      padding: const EdgeInsets.all(28),
                       child: Center(
                         child: Text(
                           'No work items match your filters.',
@@ -1157,44 +2167,7 @@ class _TasksTablePanelState extends State<TasksTablePanel> {
                     SelectionArea(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (var index = 0; index < rows.length; index++) ...[
-                            if (index > 0) const Divider(),
-                            _JiraTaskRow(
-                              task: rows[index],
-                              isSelected:
-                                  rows[index].id == widget.selectedTaskId,
-                              onTap: () => widget.onSelectTask(rows[index]),
-                              onStatusChanged: (s) =>
-                                  widget.onUpdateTaskStatus(rows[index], s),
-                              onPriorityChanged: widget.onUpdateTaskPriority !=
-                                      null
-                                  ? (p) => widget.onUpdateTaskPriority!(
-                                      rows[index], p)
-                                  : null,
-                              onDueDateChanged:
-                                  widget.onUpdateTaskDueDate != null
-                                      ? (d) => widget.onUpdateTaskDueDate!(
-                                          rows[index], d)
-                                      : null,
-                              onElapsedMinutesChanged:
-                                  widget.onUpdateTaskElapsedMinutes != null
-                                      ? (m) => widget
-                                          .onUpdateTaskElapsedMinutes!(
-                                          rows[index], m)
-                                      : null,
-                              onToggleAssignee:
-                                  widget.onToggleTaskAssignee != null
-                                      ? (m) => widget.onToggleTaskAssignee!(
-                                          rows[index], m)
-                                      : null,
-                              onTitleChanged: widget.onUpdateTaskTitle != null
-                                  ? (title) => widget.onUpdateTaskTitle!(
-                                      rows[index], title)
-                                  : null,
-                            ),
-                          ],
-                        ],
+                        children: listWidgets,
                       ),
                     ),
                   if (widget.canCreateTask) ...[
@@ -1326,6 +2299,11 @@ class _JiraTaskRow extends StatelessWidget {
   const _JiraTaskRow({
     required this.task,
     required this.isSelected,
+    this.isSubtask = false,
+    this.hasSubtasks = false,
+    this.isExpanded = false,
+    this.onToggleExpand,
+    this.onQuickAddSubtask,
     required this.onTap,
     required this.onStatusChanged,
     this.onPriorityChanged,
@@ -1337,6 +2315,11 @@ class _JiraTaskRow extends StatelessWidget {
 
   final WorkTask task;
   final bool isSelected;
+  final bool isSubtask;
+  final bool hasSubtasks;
+  final bool isExpanded;
+  final VoidCallback? onToggleExpand;
+  final VoidCallback? onQuickAddSubtask;
   final VoidCallback onTap;
   final ValueChanged<TaskStatus> onStatusChanged;
   final ValueChanged<TaskPriority>? onPriorityChanged;
@@ -1452,35 +2435,71 @@ class _JiraTaskRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final rowBg = isSelected
+        ? AppColors.rowSelected
+        : (!isSubtask && isExpanded && hasSubtasks)
+            ? AppColors.primarySoft.withValues(alpha: 0.45)
+            : AppColors.surface;
+    final showSubtaskIcon = isSubtask || task.parentTaskId != null;
+
     return Material(
-      color: isSelected ? AppColors.rowSelected : AppColors.surface,
+      color: rowBg,
       child: InkWell(
         onTap: onTap,
         hoverColor: AppColors.rowHover,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: Row(
             children: [
-              SizedBox(
-                width: 92,
-                child: Text(
-                  task.code,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.tabular(
-                    TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                ),
-              ),
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.only(right: 12),
                   child: Row(
                     children: [
+                      if (isSubtask)
+                        const SizedBox(width: 30)
+                      else if (hasSubtasks && onToggleExpand != null)
+                        InkWell(
+                          borderRadius: BorderRadius.circular(4),
+                          onTap: onToggleExpand,
+                          child: SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: Icon(
+                              isExpanded
+                                  ? Icons.keyboard_arrow_down_rounded
+                                  : Icons.keyboard_arrow_right_rounded,
+                              size: 17,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        )
+                      else
+                        const SizedBox(width: 22),
+                      const SizedBox(width: 4),
+                      Icon(
+                        showSubtaskIcon
+                            ? Icons.account_tree_outlined
+                            : Icons.check_box_outlined,
+                        size: showSubtaskIcon ? 15 : 16,
+                        color: AppColors.primary,
+                      ),
+                      const SizedBox(width: 7),
+                      Text(
+                        task.code,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.tabular(
+                          TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary,
+                            decoration: TextDecoration.underline,
+                            decorationColor: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           task.title,
@@ -1493,6 +2512,15 @@ class _JiraTaskRow extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (onQuickAddSubtask != null)
+                        IconButton(
+                          tooltip: 'Add subtask',
+                          constraints: const BoxConstraints(),
+                          padding: const EdgeInsets.all(4),
+                          icon: Icon(Icons.add_rounded,
+                              size: 16, color: AppColors.textMuted),
+                          onPressed: onQuickAddSubtask,
+                        ),
                       if (onTitleChanged != null)
                         IconButton(
                           tooltip: 'Edit name',
@@ -1539,24 +2567,32 @@ class _JiraTaskRow extends StatelessWidget {
                 width: 78,
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: AppColors.primarySoft,
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                    child: Text(
-                      task.projectCode,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.primary,
-                      ),
-                    ),
-                  ),
+                  child: task.projectCode.isEmpty
+                      ? Text(
+                          '—',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textMuted,
+                          ),
+                        )
+                      : Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppColors.primarySoft,
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Text(
+                            task.projectCode,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ),
                 ),
               ),
               SizedBox(
@@ -1699,55 +2735,45 @@ class _JiraTaskRow extends StatelessWidget {
                               ),
                             );
                           }).toList(),
-                          child: Row(
-                            children: [
-                              if (task.collaborators.isNotEmpty) ...[
-                                AvatarStack(
-                                  members: task.collaborators,
-                                  maxVisible: 2,
-                                  radius: 10,
-                                  overlap: 6,
-                                ),
-                                const SizedBox(width: 6),
-                              ],
-                              Expanded(
-                                child: Text(
-                                  task.assignee,
+                          child: task.collaborators.isNotEmpty
+                              ? Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: AvatarStack(
+                                    members: task.collaborators,
+                                    maxVisible: 4,
+                                    radius: 11,
+                                    overlap: 6,
+                                  ),
+                                )
+                              : Text(
+                                  'Unassigned',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: 12.5,
-                                    color: AppColors.textPrimary,
+                                    fontSize: 12,
+                                    color: AppColors.textMuted,
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
                         )
-                      : Row(
-                          children: [
-                            if (task.collaborators.isNotEmpty) ...[
-                              AvatarStack(
+                      : (task.collaborators.isNotEmpty
+                          ? Align(
+                              alignment: Alignment.centerLeft,
+                              child: AvatarStack(
                                 members: task.collaborators,
-                                maxVisible: 2,
-                                radius: 10,
+                                maxVisible: 4,
+                                radius: 11,
                                 overlap: 6,
                               ),
-                              const SizedBox(width: 6),
-                            ],
-                            Expanded(
-                              child: Text(
-                                task.assignee,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: AppColors.textPrimary,
-                                ),
+                            )
+                          : Text(
+                              'Unassigned',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textMuted,
                               ),
-                            ),
-                          ],
-                        ),
+                            )),
                 ),
               ),
               SizedBox(
@@ -1761,6 +2787,18 @@ class _JiraTaskRow extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 12,
                       color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 90,
+                child: Text(
+                  formatShortDate(task.createdAt),
+                  style: AppTypography.tabular(
+                    TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textMuted,
                     ),
                   ),
                 ),

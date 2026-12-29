@@ -16,9 +16,9 @@ enum _TimelineScope {
 }
 
 enum _TimelineZoom {
-  day('Day', 38.0),
-  week('Week', 18.0),
-  month('Month', 9.0);
+  day('Day', 58.0),
+  week('Week', 26.0),
+  month('Month', 12.0);
 
   const _TimelineZoom(this.label, this.pxPerDay);
   final String label;
@@ -29,6 +29,8 @@ class _TimelineRow {
   const _TimelineRow({
     required this.id,
     required this.isProject,
+    this.isSubtask = false,
+    this.hasSubtasks = false,
     required this.code,
     required this.title,
     required this.start,
@@ -45,6 +47,8 @@ class _TimelineRow {
 
   final String id;
   final bool isProject;
+  final bool isSubtask;
+  final bool hasSubtasks;
   final String code;
   final String title;
   final String? subtitle;
@@ -85,6 +89,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
   _TimelineZoom _zoom = _TimelineZoom.day;
   bool _highlightOverlaps = true;
   final Set<String> _collapsedProjects = {};
+  final Set<String> _expandedTasks = {};
 
   @override
   void dispose() {
@@ -165,19 +170,38 @@ class _TimelinePanelState extends State<TimelinePanel> {
 
     final rows = <_TimelineRow>[];
 
-    if (_scope == _TimelineScope.tasks) {
-      final sorted = [...widget.tasks]
-        ..sort((a, b) => _taskSpan(a).$1.compareTo(_taskSpan(b).$1));
-      for (final t in sorted) {
-        final (s, e) = _taskSpan(t);
+    void addTasksHierarchically(
+      List<WorkTask> pool, {
+      required bool includeProjectCode,
+    }) {
+      final poolIds = pool.map((t) => t.id).toSet();
+      final childrenByParent = <String, List<WorkTask>>{};
+      final topLevel = <WorkTask>[];
+      for (final t in pool) {
+        final pid = t.parentTaskId;
+        if (pid != null && pid.isNotEmpty && poolIds.contains(pid)) {
+          childrenByParent.putIfAbsent(pid, () => <WorkTask>[]).add(t);
+        } else {
+          topLevel.add(t);
+        }
+      }
+      topLevel.sort((a, b) => _taskSpan(a).$1.compareTo(_taskSpan(b).$1));
+
+      for (final t in topLevel) {
+        final children = childrenByParent[t.id] ?? const <WorkTask>[];
+        final (ts, te) = _taskSpan(t);
         rows.add(_TimelineRow(
           id: t.id,
           isProject: false,
+          isSubtask: false,
+          hasSubtasks: children.isNotEmpty,
           code: t.code,
           title: t.title,
-          subtitle: '${t.projectCode} · ${t.assignee}',
-          start: s,
-          end: e,
+          subtitle: includeProjectCode && t.projectCode.isNotEmpty
+              ? '${t.projectCode} · ${t.assignee}'
+              : t.assignee,
+          start: ts,
+          end: te,
           color: t.status.fgColor,
           bgColor: t.status.bgColor,
           isOverdue: t.isOverdue,
@@ -185,13 +209,42 @@ class _TimelinePanelState extends State<TimelinePanel> {
           members: t.collaborators,
           task: t,
         ));
+
+        if (children.isNotEmpty && _expandedTasks.contains(t.id)) {
+          final sortedChildren = [...children]
+            ..sort((a, b) => _taskSpan(a).$1.compareTo(_taskSpan(b).$1));
+          for (final sub in sortedChildren) {
+            final (ss, se) = _taskSpan(sub);
+            rows.add(_TimelineRow(
+              id: sub.id,
+              isProject: false,
+              isSubtask: true,
+              hasSubtasks: false,
+              code: sub.code,
+              title: sub.title,
+              subtitle: sub.assignee,
+              start: ss,
+              end: se,
+              color: sub.status.fgColor,
+              bgColor: sub.status.bgColor,
+              isOverdue: sub.isOverdue,
+              hasOverlap: overlappingTaskIds.contains(sub.id),
+              members: sub.collaborators,
+              task: sub,
+            ));
+          }
+        }
       }
+    }
+
+    if (_scope == _TimelineScope.tasks) {
+      addTasksHierarchically(widget.tasks, includeProjectCode: true);
       return rows;
     }
 
+    final projectIds = widget.projects.map((p) => p.id).toSet();
     for (final p in widget.projects) {
-      final pTasks = widget.tasks.where((t) => t.projectId == p.id).toList()
-        ..sort((a, b) => _taskSpan(a).$1.compareTo(_taskSpan(b).$1));
+      final pTasks = widget.tasks.where((t) => t.projectId == p.id).toList();
       final (ps, pe) = projectSpans[p.id]!;
       rows.add(_TimelineRow(
         id: p.id,
@@ -210,24 +263,16 @@ class _TimelinePanelState extends State<TimelinePanel> {
       ));
 
       if (_scope == _TimelineScope.both && !_collapsedProjects.contains(p.id)) {
-        for (final t in pTasks) {
-          final (ts, te) = _taskSpan(t);
-          rows.add(_TimelineRow(
-            id: t.id,
-            isProject: false,
-            code: t.code,
-            title: t.title,
-            subtitle: t.assignee,
-            start: ts,
-            end: te,
-            color: t.status.fgColor,
-            bgColor: t.status.bgColor,
-            isOverdue: t.isOverdue,
-            hasOverlap: overlappingTaskIds.contains(t.id),
-            members: t.collaborators,
-            task: t,
-          ));
-        }
+        addTasksHierarchically(pTasks, includeProjectCode: false);
+      }
+    }
+
+    if (_scope == _TimelineScope.both) {
+      final orphanTasks = widget.tasks
+          .where((t) => t.projectId.isEmpty || !projectIds.contains(t.projectId))
+          .toList();
+      if (orphanTasks.isNotEmpty) {
+        addTasksHierarchically(orphanTasks, includeProjectCode: false);
       }
     }
 
@@ -279,43 +324,195 @@ class _TimelinePanelState extends State<TimelinePanel> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Wrap(
-              spacing: 6,
+              spacing: 8,
               runSpacing: 6,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                ..._TimelineScope.values.map(
-                  (s) => ChoiceChip(
-                    label: Text(s.label),
-                    selected: _scope == s,
-                    onSelected: (_) => setState(() => _scope = s),
+                PopupMenuButton<_TimelineScope>(
+                  tooltip: 'Filter timeline items',
+                  onSelected: (s) => setState(() => _scope = s),
+                  itemBuilder: (_) => _TimelineScope.values
+                      .map(
+                        (s) => PopupMenuItem<_TimelineScope>(
+                          value: s,
+                          height: 36,
+                          child: Row(
+                            children: [
+                              if (_scope == s)
+                                Icon(Icons.check_rounded,
+                                    size: 15, color: AppColors.primary)
+                              else
+                                const SizedBox(width: 15),
+                              const SizedBox(width: 8),
+                              Text(
+                                s.label,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: _scope == s
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                  color: _scope == s
+                                      ? AppColors.primary
+                                      : AppColors.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  child: Container(
+                    height: 32,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _scope.label,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(Icons.arrow_drop_down_rounded,
+                            size: 18, color: AppColors.textSecondary),
+                      ],
+                    ),
                   ),
                 ),
-                const SizedBox(width: 6),
-                FilterChip(
-                  label: Text(
-                    overlapCount > 0
-                        ? 'Highlight overlaps ($overlapCount)'
-                        : 'Highlight overlaps',
+                InkWell(
+                  onTap: () => setState(
+                      () => _highlightOverlaps = !_highlightOverlaps),
+                  borderRadius: BorderRadius.circular(999),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 11, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: _highlightOverlaps
+                          ? AppColors.textPrimary.withValues(alpha: 0.12)
+                          : AppColors.surfaceSubtle,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: _highlightOverlaps
+                            ? AppColors.textSecondary.withValues(alpha: 0.45)
+                            : AppColors.border,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_highlightOverlaps) ...[
+                          Icon(Icons.check_rounded,
+                              size: 13, color: AppColors.textPrimary),
+                          const SizedBox(width: 4),
+                        ],
+                        Text(
+                          overlapCount > 0
+                              ? 'Highlight overlaps ($overlapCount)'
+                              : 'Highlight overlaps',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: _highlightOverlaps
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            color: _highlightOverlaps
+                                ? AppColors.textPrimary
+                                : AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  selected: _highlightOverlaps,
-                  onSelected: (v) => setState(() => _highlightOverlaps = v),
                 ),
               ],
             ),
             Wrap(
-              spacing: 6,
+              spacing: 8,
               runSpacing: 6,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                OutlinedButton(
-                  onPressed: () => _scrollToDate(rangeStart, today),
-                  child: const Text('Today'),
+                SizedBox(
+                  height: 32,
+                  child: OutlinedButton(
+                    onPressed: () => _scrollToDate(rangeStart, today),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      minimumSize: const Size(0, 32),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      textStyle: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    child: const Text('Today'),
+                  ),
                 ),
-                ..._TimelineZoom.values.map(
-                  (z) => ChoiceChip(
-                    label: Text(z.label),
-                    selected: _zoom == z,
-                    onSelected: (_) => setState(() => _zoom = z),
+                PopupMenuButton<_TimelineZoom>(
+                  tooltip: 'Change time range',
+                  onSelected: (z) => setState(() => _zoom = z),
+                  itemBuilder: (_) => _TimelineZoom.values
+                      .map(
+                        (z) => PopupMenuItem<_TimelineZoom>(
+                          value: z,
+                          height: 36,
+                          child: Row(
+                            children: [
+                              if (_zoom == z)
+                                Icon(Icons.check_rounded,
+                                    size: 15, color: AppColors.primary)
+                              else
+                                const SizedBox(width: 15),
+                              const SizedBox(width: 8),
+                              Text(
+                                z.label,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: _zoom == z
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                  color: _zoom == z
+                                      ? AppColors.primary
+                                      : AppColors.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  child: Container(
+                    height: 32,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _zoom.label,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(Icons.arrow_drop_down_rounded,
+                            size: 18, color: AppColors.textSecondary),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -371,6 +568,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
                             if (i > 0) const Divider(),
                             _buildLeftLabel(rows[i], rowHeight),
                           ],
+                          const SizedBox(height: 18),
                         ],
                       ),
                     ),
@@ -411,6 +609,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
                                         rowHeight,
                                       ),
                                     ],
+                                    const SizedBox(height: 18),
                                   ],
                                 ),
 
@@ -420,7 +619,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
                                   Positioned(
                                     left: todayOffset + (pxPerDay / 2),
                                     top: 0,
-                                    bottom: 0,
+                                    bottom: 18,
                                     child: IgnorePointer(
                                       child: Container(
                                         width: 1.5,
@@ -445,6 +644,17 @@ class _TimelinePanelState extends State<TimelinePanel> {
   Widget _buildLeftLabel(_TimelineRow row, double height) {
     final isCollapsed =
         row.isProject && _collapsedProjects.contains(row.id);
+    final isTaskExpanded =
+        !row.isProject && row.hasSubtasks && _expandedTasks.contains(row.id);
+
+    final double leftPad;
+    if (row.isProject) {
+      leftPad = 8;
+    } else if (row.isSubtask) {
+      leftPad = _scope == _TimelineScope.both ? 44 : 28;
+    } else {
+      leftPad = _scope == _TimelineScope.both ? 20 : 8;
+    }
 
     return InkWell(
       onTap: () {
@@ -459,11 +669,10 @@ class _TimelinePanelState extends State<TimelinePanel> {
         height: height,
         color: row.isProject
             ? AppColors.surfaceSubtle.withValues(alpha: 0.6)
-            : AppColors.surface,
-        padding: EdgeInsets.only(
-          left: row.isProject ? 8 : (_scope == _TimelineScope.both ? 24 : 12),
-          right: 10,
-        ),
+            : (isTaskExpanded
+                ? AppColors.primarySoft.withValues(alpha: 0.35)
+                : AppColors.surface),
+        padding: EdgeInsets.only(left: leftPad, right: 10),
         child: Row(
           children: [
             if (row.isProject && _scope == _TimelineScope.both)
@@ -486,7 +695,35 @@ class _TimelinePanelState extends State<TimelinePanel> {
                     }
                   });
                 },
-              ),
+              )
+            else if (!row.isProject && !row.isSubtask && row.hasSubtasks)
+              IconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
+                icon: Icon(
+                  isTaskExpanded
+                      ? Icons.keyboard_arrow_down_rounded
+                      : Icons.keyboard_arrow_right_rounded,
+                  size: 17,
+                  color: AppColors.textSecondary,
+                ),
+                onPressed: () {
+                  setState(() {
+                    if (isTaskExpanded) {
+                      _expandedTasks.remove(row.id);
+                    } else {
+                      _expandedTasks.add(row.id);
+                    }
+                  });
+                },
+              )
+            else if (!row.isProject && !row.isSubtask)
+              const SizedBox(width: 22)
+            else if (row.isSubtask) ...[
+              Icon(Icons.account_tree_outlined,
+                  size: 14, color: AppColors.primary),
+              const SizedBox(width: 6),
+            ],
             Expanded(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -578,6 +815,7 @@ class _TimelinePanelState extends State<TimelinePanel> {
                       right: BorderSide(color: AppColors.border, width: 0.6),
                     ),
                   ),
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
                   alignment: Alignment.center,
                   child: Builder(
                     builder: (_) {
@@ -585,11 +823,47 @@ class _TimelinePanelState extends State<TimelinePanel> {
                       final isToday = d.year == today.year &&
                           d.month == today.month &&
                           d.day == today.day;
+                      final parts = formatShortDate(d).split(' ');
+                      if (_zoom == _TimelineZoom.day && parts.length == 2) {
+                        return Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              parts[0],
+                              style: AppTypography.tabular(
+                                TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: isToday
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                  color: isToday
+                                      ? AppColors.alertRed
+                                      : AppColors.textPrimary,
+                                  height: 1.15,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              parts[1],
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w500,
+                                color: isToday
+                                    ? AppColors.alertRed
+                                    : AppColors.textMuted,
+                                height: 1.15,
+                              ),
+                            ),
+                          ],
+                        );
+                      }
                       return Text(
                         formatShortDate(d),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: AppTypography.tabular(
                           TextStyle(
-                            fontSize: 10.5,
+                            fontSize: 11,
                             fontWeight:
                                 isToday ? FontWeight.w700 : FontWeight.w500,
                             color: isToday

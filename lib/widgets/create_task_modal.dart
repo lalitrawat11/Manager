@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/work_models.dart';
@@ -22,6 +24,7 @@ Future<void> showCreateTaskModal({
     required String projectCode,
     required String assignee,
     List<TeamMember> assignees,
+    List<String> subtaskTitles,
     required TaskPriority priority,
     required TaskStatus status,
     String? siteId,
@@ -30,21 +33,19 @@ Future<void> showCreateTaskModal({
     DateTime? dueDate,
   }) onCreateTask,
 }) async {
-  if (projects.isEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Create a project first before adding tasks.')),
-    );
-    return;
-  }
-
   final titleCtrl = TextEditingController();
-  final descCtrl = TextEditingController();
+  final descQuillCtrl = QuillController.basic();
+  final descFocusNode = FocusNode();
+  final descScrollCtrl = ScrollController();
+  final subtaskCtrl = TextEditingController();
+  final pendingSubtasks = <String>[];
+  var isAddingSubtask = false;
 
-  var selectedProjectCode = lockedProjectCode ??
+  String? selectedProjectCode = lockedProjectCode ??
       (initialProjectCode != null &&
               projects.any((p) => p.code == initialProjectCode)
           ? initialProjectCode
-          : projects.first.code);
+          : (projects.isNotEmpty ? projects.first.code : null));
   String? selectedSiteId;
   String? selectedParentTaskId;
   final selectedAssignees = <TeamMember>{currentUser};
@@ -53,6 +54,8 @@ Future<void> showCreateTaskModal({
   DateTime? startDate;
   DateTime? dueDate = DateTime.now().add(const Duration(days: 3));
   String? validationError;
+  var descEditorOpen = false;
+  List<dynamic>? savedDescDelta;
 
   final created = await showDialog<bool>(
     context: context,
@@ -62,19 +65,23 @@ Future<void> showCreateTaskModal({
         builder: (ctx, setModalState) {
           final size = MediaQuery.sizeOf(ctx);
           final isWide = size.width >= 820;
-          final proj = projects.firstWhere(
-            (p) => p.code == selectedProjectCode,
-            orElse: () => projects.first,
-          );
-          final projSites =
-              sites.where((s) => s.projectId == proj.id).toList();
+          final ProjectItem? proj = selectedProjectCode == null
+              ? null
+              : projects
+                  .where((p) => p.code == selectedProjectCode)
+                  .firstOrNull;
+          final projSites = proj == null
+              ? <ProjectSite>[]
+              : sites.where((s) => s.projectId == proj.id).toList();
           if (selectedSiteId != null &&
               !projSites.any((s) => s.id == selectedSiteId)) {
             selectedSiteId = null;
           }
-          final parentCandidates = existingTasks
-              .where((t) => t.projectId == proj.id)
-              .toList();
+          final parentCandidates = proj == null
+              ? existingTasks.where((t) => t.parentTaskId == null).toList()
+              : existingTasks
+                  .where((t) => t.projectId == proj.id && t.parentTaskId == null)
+                  .toList();
           if (selectedParentTaskId != null &&
               !parentCandidates.any((t) => t.id == selectedParentTaskId)) {
             selectedParentTaskId = null;
@@ -123,36 +130,331 @@ Future<void> showCreateTaskModal({
                     color: AppColors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 8),
-                Container(
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceSubtle,
+                const SizedBox(height: 6),
+                if (!descEditorOpen)
+                  InkWell(
+                    onTap: () {
+                      savedDescDelta = descQuillCtrl.document.toDelta().toJson();
+                      setModalState(() => descEditorOpen = true);
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        descFocusNode.requestFocus();
+                      });
+                    },
                     borderRadius: BorderRadius.circular(5),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: TextField(
-                    controller: descCtrl,
-                    minLines: 4,
-                    maxLines: 8,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      color: AppColors.textPrimary,
-                      height: 1.45,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: 'Add a description...',
-                      hintStyle: TextStyle(
-                        fontSize: 13.5,
-                        color: AppColors.textMuted,
+                    hoverColor: AppColors.surfaceSubtle,
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 10),
+                      child: Text(
+                        descQuillCtrl.document.toPlainText().trim().isEmpty
+                            ? 'Add a description...'
+                            : descQuillCtrl.document.toPlainText().trim(),
+                        maxLines: 4,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          color: descQuillCtrl.document
+                                  .toPlainText()
+                                  .trim()
+                                  .isEmpty
+                              ? AppColors.textMuted
+                              : AppColors.textPrimary,
+                          height: 1.45,
+                        ),
                       ),
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      filled: false,
-                      contentPadding: EdgeInsets.all(12),
                     ),
+                  )
+                else
+                  Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(
+                        color: AppColors.primary.withValues(alpha: 0.45),
+                        width: 1.2,
+                      ),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Container(
+                          color: AppColors.surfaceSubtle,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
+                          child: QuillSimpleToolbar(
+                            controller: descQuillCtrl,
+                            config: const QuillSimpleToolbarConfig(
+                              multiRowsDisplay: false,
+                              toolbarSectionSpacing: 2,
+                              toolbarIconAlignment: WrapAlignment.start,
+                              buttonOptions: QuillSimpleToolbarButtonOptions(
+                                base: QuillToolbarBaseButtonOptions(
+                                    iconSize: 14),
+                              ),
+                              showFontFamily: false,
+                              showFontSize: false,
+                              showSubscript: false,
+                              showSuperscript: false,
+                              showSearchButton: false,
+                              showAlignmentButtons: false,
+                              showColorButton: false,
+                              showBackgroundColorButton: false,
+                              showStrikeThrough: false,
+                              showIndent: false,
+                              showInlineCode: true,
+                              showCodeBlock: true,
+                              showQuote: true,
+                              showListCheck: true,
+                              showHeaderStyle: true,
+                              showLink: true,
+                              showUndo: true,
+                              showRedo: true,
+                              showClearFormat: true,
+                            ),
+                          ),
+                        ),
+                        const Divider(height: 1),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 10),
+                          child: QuillEditor.basic(
+                            controller: descQuillCtrl,
+                            focusNode: descFocusNode,
+                            scrollController: descScrollCtrl,
+                            config: QuillEditorConfig(
+                              placeholder: 'Add a description...',
+                              autoFocus: true,
+                              minHeight: 100,
+                              maxHeight: 200,
+                              padding: const EdgeInsets.only(bottom: 8),
+                              customStyles: DefaultStyles(
+                                paragraph: DefaultTextBlockStyle(
+                                  TextStyle(
+                                    fontSize: 13.5,
+                                    height: 1.45,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                  HorizontalSpacing.zero,
+                                  VerticalSpacing.zero,
+                                  VerticalSpacing.zero,
+                                  null,
+                                ),
+                                placeHolder: DefaultTextBlockStyle(
+                                  TextStyle(
+                                    fontSize: 13.5,
+                                    height: 1.45,
+                                    color: AppColors.textMuted,
+                                  ),
+                                  HorizontalSpacing.zero,
+                                  VerticalSpacing.zero,
+                                  VerticalSpacing.zero,
+                                  null,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const Divider(height: 1),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 8),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                height: 34,
+                                child: FilledButton(
+                                  onPressed: () {
+                                    savedDescDelta = descQuillCtrl.document
+                                        .toDelta()
+                                        .toJson();
+                                    descFocusNode.unfocus();
+                                    setModalState(() => descEditorOpen = false);
+                                  },
+                                  style: FilledButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 14),
+                                  ),
+                                  child: const Text('Save',
+                                      style: TextStyle(fontSize: 13)),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              SizedBox(
+                                height: 34,
+                                child: OutlinedButton(
+                                  onPressed: () {
+                                    descQuillCtrl.document =
+                                        savedDescDelta != null
+                                            ? Document.fromJson(savedDescDelta!)
+                                            : Document();
+                                    descFocusNode.unfocus();
+                                    setModalState(() => descEditorOpen = false);
+                                  },
+                                  style: OutlinedButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 14),
+                                  ),
+                                  child: const Text('Cancel',
+                                      style: TextStyle(fontSize: 13)),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 18),
+                Text(
+                  pendingSubtasks.isEmpty
+                      ? 'Subtasks'
+                      : 'Subtasks (${pendingSubtasks.length})',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
                   ),
                 ),
+                if (pendingSubtasks.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < pendingSubtasks.length; i++) ...[
+                          if (i > 0) const Divider(height: 1),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 8),
+                            child: Row(
+                              children: [
+                                Icon(Icons.subdirectory_arrow_right_rounded,
+                                    size: 15, color: AppColors.textMuted),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    pendingSubtasks[i],
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                InkWell(
+                                  onTap: () => setModalState(
+                                      () => pendingSubtasks.removeAt(i)),
+                                  borderRadius: BorderRadius.circular(5),
+                                  child: Icon(Icons.close_rounded,
+                                      size: 15, color: AppColors.textMuted),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 6),
+                if (!isAddingSubtask)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: InkWell(
+                      onTap: () => setModalState(() => isAddingSubtask = true),
+                      borderRadius: BorderRadius.circular(5),
+                      hoverColor: AppColors.surfaceSubtle,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 4, vertical: 6),
+                        child: Text(
+                          'Add subtask',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SizedBox(
+                          height: 36,
+                          child: TextField(
+                            controller: subtaskCtrl,
+                            autofocus: true,
+                            expands: true,
+                            maxLines: null,
+                            minLines: null,
+                            textAlignVertical: TextAlignVertical.center,
+                            textInputAction: TextInputAction.done,
+                            style: const TextStyle(fontSize: 13),
+                            onSubmitted: (_) {
+                              final t = subtaskCtrl.text.trim();
+                              if (t.isNotEmpty) {
+                                setModalState(() {
+                                  pendingSubtasks.add(t);
+                                  subtaskCtrl.clear();
+                                });
+                              }
+                            },
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              hintText: 'What needs to be done?',
+                              contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 0),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        height: 36,
+                        child: FilledButton(
+                          onPressed: () {
+                            final t = subtaskCtrl.text.trim();
+                            if (t.isEmpty) return;
+                            setModalState(() {
+                              pendingSubtasks.add(t);
+                              subtaskCtrl.clear();
+                              isAddingSubtask = false;
+                            });
+                          },
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                          ),
+                          child: const Text('Add',
+                              style: TextStyle(fontSize: 13)),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      SizedBox(
+                        height: 36,
+                        child: OutlinedButton(
+                          onPressed: () {
+                            subtaskCtrl.clear();
+                            setModalState(() => isAddingSubtask = false);
+                          },
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                          ),
+                          child: const Text('Cancel',
+                              style: TextStyle(fontSize: 13)),
+                        ),
+                      ),
+                    ],
+                  ),
                 const SizedBox(height: 18),
                 Text(
                   'Parent work item',
@@ -252,322 +554,454 @@ Future<void> showCreateTaskModal({
                       const Divider(height: 1),
                       Padding(
                         padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            // Assignees (multi-select) + "Assign to me"
-                            _DetailFieldRow(
-                              label: 'Assignees',
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  MemberSuggestionInput(
-                                    members: kWorkspaceMembers,
-                                    selected: selectedAssignees,
-                                    singleSelect: false,
-                                    dense: true,
-                                    hintText: 'Type a name to add...',
-                                    onToggleMember: (m) {
-                                      setModalState(() {
-                                        if (selectedAssignees.contains(m)) {
-                                          selectedAssignees.remove(m);
-                                        } else {
-                                          selectedAssignees.add(m);
-                                        }
-                                      });
-                                    },
-                                  ),
-                                  if (!selectedAssignees
-                                      .contains(currentUser)) ...[
-                                    const SizedBox(height: 6),
-                                    InkWell(
-                                      onTap: () => setModalState(() =>
-                                          selectedAssignees.add(currentUser)),
-                                      child: Text(
-                                        'Assign to me',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppColors.primary,
+                        child: Builder(
+                          builder: (_) {
+                            final priorityIcon = switch (selectedPriority) {
+                              TaskPriority.urgent =>
+                                Icons.keyboard_double_arrow_up_rounded,
+                              TaskPriority.high =>
+                                Icons.keyboard_arrow_up_rounded,
+                              TaskPriority.medium => Icons.drag_handle_rounded,
+                              TaskPriority.low =>
+                                Icons.keyboard_arrow_down_rounded,
+                            };
+                            final selectedSite = selectedSiteId == null
+                                ? null
+                                : projSites
+                                    .where((s) => s.id == selectedSiteId)
+                                    .firstOrNull;
+                            final isMeAssigned =
+                                selectedAssignees.contains(currentUser);
+
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                // Assignee (text-only input box with floating pop-out suggestions + Assign to me)
+                                _DetailFieldRow(
+                                  label: 'Assignee',
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      MemberSuggestionInput(
+                                        members: kWorkspaceMembers,
+                                        selected: selectedAssignees,
+                                        singleSelect: false,
+                                        dense: true,
+                                        borderless: true,
+                                        hintText: selectedAssignees.isEmpty
+                                            ? 'Unassigned (type name...)'
+                                            : 'Add assignee...',
+                                        onToggleMember: (m) {
+                                          setModalState(() {
+                                            if (selectedAssignees.contains(m)) {
+                                              selectedAssignees.remove(m);
+                                            } else {
+                                              selectedAssignees.add(m);
+                                            }
+                                          });
+                                        },
+                                      ),
+                                      if (!isMeAssigned) ...[
+                                        const SizedBox(height: 2),
+                                        Padding(
+                                          padding:
+                                              const EdgeInsets.only(left: 4),
+                                          child: InkWell(
+                                            onTap: () => setModalState(() =>
+                                                selectedAssignees
+                                                    .add(currentUser)),
+                                            child: Text(
+                                              'Assign to me',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w500,
+                                                color: AppColors.primary,
+                                              ),
+                                            ),
+                                          ),
                                         ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+
+                                // Priority (clickable text)
+                                _DetailFieldRow(
+                                  label: 'Priority',
+                                  child: PopupMenuButton<TaskPriority>(
+                                    tooltip: 'Change priority',
+                                    onSelected: (p) => setModalState(
+                                        () => selectedPriority = p),
+                                    itemBuilder: (_) => TaskPriority.values
+                                        .map(
+                                          (p) => PopupMenuItem<TaskPriority>(
+                                            value: p,
+                                            height: 34,
+                                            child: Text(
+                                              p.label,
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w600,
+                                                color: p.color,
+                                              ),
+                                            ),
+                                          ),
+                                        )
+                                        .toList(),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 4, vertical: 3),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(priorityIcon,
+                                              size: 16,
+                                              color: selectedPriority.color),
+                                          const SizedBox(width: 5),
+                                          Text(
+                                            selectedPriority.label,
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w500,
+                                              color: AppColors.textPrimary,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-
-                            // Priority
-                            _DetailFieldRow(
-                              label: 'Priority',
-                              child: DropdownButtonFormField<TaskPriority>(
-                                initialValue: selectedPriority,
-                                isDense: true,
-                                isExpanded: true,
-                                decoration: const InputDecoration(
-                                  contentPadding: EdgeInsets.symmetric(
-                                      horizontal: 10, vertical: 7),
+                                  ),
                                 ),
-                                items: TaskPriority.values
-                                    .map(
-                                      (p) => DropdownMenuItem(
-                                        value: p,
+                                const SizedBox(height: 12),
+
+                                // Project (clickable text when not locked; can be Unassigned)
+                                _DetailFieldRow(
+                                  label: 'Project',
+                                  child: lockedProjectCode != null &&
+                                          proj != null
+                                      ? Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 4, vertical: 3),
+                                          child: Text(
+                                            '${proj.code} · ${proj.name}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w500,
+                                              color: AppColors.primary,
+                                            ),
+                                          ),
+                                        )
+                                      : PopupMenuButton<String>(
+                                          tooltip: 'Change project',
+                                          onSelected: (code) {
+                                            setModalState(() {
+                                              if (code == '__unassigned__') {
+                                                selectedProjectCode = null;
+                                                selectedSiteId = null;
+                                                return;
+                                              }
+                                              selectedProjectCode = code;
+                                              final nextSites = sites
+                                                  .where((s) =>
+                                                      s.projectCode == code)
+                                                  .toList();
+                                              if (selectedSiteId != null &&
+                                                  !nextSites.any((s) =>
+                                                      s.id == selectedSiteId)) {
+                                                selectedSiteId = null;
+                                              }
+                                            });
+                                          },
+                                          itemBuilder: (_) => [
+                                            PopupMenuItem<String>(
+                                              value: '__unassigned__',
+                                              height: 36,
+                                              child: Text(
+                                                'Unassigned',
+                                                style: TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight:
+                                                      selectedProjectCode ==
+                                                              null
+                                                          ? FontWeight.w600
+                                                          : FontWeight.w400,
+                                                  color: selectedProjectCode ==
+                                                          null
+                                                      ? AppColors.primary
+                                                      : AppColors.textSecondary,
+                                                ),
+                                              ),
+                                            ),
+                                            if (projects.isNotEmpty)
+                                              const PopupMenuDivider(),
+                                            ...projects.map(
+                                              (p) => PopupMenuItem<String>(
+                                                value: p.code,
+                                                height: 36,
+                                                child: Text(
+                                                  '${p.code} · ${p.name}',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight: p.code ==
+                                                            selectedProjectCode
+                                                        ? FontWeight.w600
+                                                        : FontWeight.w400,
+                                                    color: p.code ==
+                                                            selectedProjectCode
+                                                        ? AppColors.primary
+                                                        : AppColors.textPrimary,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 4, vertical: 3),
+                                            child: Text(
+                                              proj != null
+                                                  ? '${proj.code} · ${proj.name}'
+                                                  : 'Unassigned',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: proj != null
+                                                    ? FontWeight.w500
+                                                    : FontWeight.w400,
+                                                color: proj != null
+                                                    ? AppColors.primary
+                                                    : AppColors.textMuted,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                ),
+                                const SizedBox(height: 12),
+
+                                // Site (clickable text)
+                                _DetailFieldRow(
+                                  label: 'Site',
+                                  child: PopupMenuButton<String>(
+                                    tooltip: 'Change site',
+                                    onSelected: (val) => setModalState(() =>
+                                        selectedSiteId =
+                                            val == '__none__' ? null : val),
+                                    itemBuilder: (_) => [
+                                      PopupMenuItem<String>(
+                                        value: '__none__',
+                                        height: 36,
                                         child: Text(
-                                          p.label,
+                                          'In-house (No site)',
                                           style: TextStyle(
                                             fontSize: 13,
-                                            fontWeight: FontWeight.w600,
-                                            color: p.color,
+                                            fontWeight: selectedSiteId == null
+                                                ? FontWeight.w600
+                                                : FontWeight.w400,
+                                            color: selectedSiteId == null
+                                                ? AppColors.primary
+                                                : AppColors.textSecondary,
                                           ),
                                         ),
                                       ),
-                                    )
-                                    .toList(),
-                                onChanged: (v) {
-                                  if (v != null) {
-                                    setModalState(() => selectedPriority = v);
-                                  }
-                                },
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-
-                            // Project
-                            _DetailFieldRow(
-                              label: 'Project',
-                              child: lockedProjectCode != null
-                                  ? Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 8, vertical: 5),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.primarySoft,
-                                        borderRadius: BorderRadius.circular(5),
-                                      ),
-                                      child: Text(
-                                        '${proj.code} · ${proj.name}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppColors.primary,
-                                        ),
-                                      ),
-                                    )
-                                  : DropdownButtonFormField<String>(
-                                      initialValue: selectedProjectCode,
-                                      isDense: true,
-                                      isExpanded: true,
-                                      decoration: const InputDecoration(
-                                        contentPadding: EdgeInsets.symmetric(
-                                            horizontal: 10, vertical: 7),
-                                      ),
-                                      items: projects
-                                          .map(
-                                            (p) => DropdownMenuItem(
-                                              value: p.code,
-                                              child: Text(
-                                                '${p.code} · ${p.name}',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
-                                                    fontSize: 13),
-                                              ),
+                                      ...projSites.map(
+                                        (s) => PopupMenuItem<String>(
+                                          value: s.id,
+                                          height: 36,
+                                          child: Text(
+                                            s.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight:
+                                                  s.id == selectedSiteId
+                                                      ? FontWeight.w600
+                                                      : FontWeight.w400,
+                                              color: s.id == selectedSiteId
+                                                  ? AppColors.emerald
+                                                  : AppColors.textPrimary,
                                             ),
-                                          )
-                                          .toList(),
-                                      onChanged: (v) {
-                                        if (v != null) {
-                                          setModalState(
-                                              () => selectedProjectCode = v);
-                                        }
-                                      },
-                                    ),
-                            ),
-                            const SizedBox(height: 12),
-
-                            // Site
-                            _DetailFieldRow(
-                              label: 'Site',
-                              child: DropdownButtonFormField<String?>(
-                                initialValue: selectedSiteId,
-                                isDense: true,
-                                isExpanded: true,
-                                decoration: const InputDecoration(
-                                  contentPadding: EdgeInsets.symmetric(
-                                      horizontal: 10, vertical: 7),
-                                ),
-                                items: [
-                                  const DropdownMenuItem<String?>(
-                                    value: null,
-                                    child: Text(
-                                      'In-house (No site)',
-                                      style: TextStyle(fontSize: 13),
-                                    ),
-                                  ),
-                                  ...projSites.map(
-                                    (s) => DropdownMenuItem<String?>(
-                                      value: s.id,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 4, vertical: 3),
                                       child: Text(
-                                        s.name,
+                                        selectedSite?.name ??
+                                            'In-house (No site)',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(fontSize: 13),
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: selectedSite != null
+                                              ? FontWeight.w500
+                                              : FontWeight.w400,
+                                          color: selectedSite != null
+                                              ? AppColors.emerald
+                                              : AppColors.textMuted,
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ],
-                                onChanged: (v) =>
-                                    setModalState(() => selectedSiteId = v),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-
-                            // Due date
-                            _DetailFieldRow(
-                              label: 'Due date',
-                              child: InkWell(
-                                onTap: () async {
-                                  final picked = await showDatePicker(
-                                    context: ctx,
-                                    initialDate: dueDate ??
-                                        startDate ??
-                                        DateTime.now(),
-                                    firstDate: startDate ?? DateTime(2020),
-                                    lastDate: DateTime(2035),
-                                  );
-                                  if (picked != null) {
-                                    setModalState(() {
-                                      dueDate = picked;
-                                      validationError = null;
-                                    });
-                                  }
-                                },
-                                borderRadius: BorderRadius.circular(5),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 10, vertical: 7),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.surface,
-                                    borderRadius: BorderRadius.circular(5),
-                                    border: Border.all(color: AppColors.border),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(Icons.event_outlined,
-                                          size: 14,
-                                          color: AppColors.textSecondary),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        dueDate == null
-                                            ? 'None'
-                                            : formatDateWithYear(dueDate!),
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w500,
-                                          color: AppColors.textPrimary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
                                 ),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
+                                const SizedBox(height: 12),
 
-                            // Start date
-                            _DetailFieldRow(
-                              label: 'Start date',
-                              child: InkWell(
-                                onTap: () async {
-                                  final picked = await showDatePicker(
-                                    context: ctx,
-                                    initialDate: startDate ?? DateTime.now(),
-                                    firstDate: DateTime(2020),
-                                    lastDate: DateTime(2035),
-                                  );
-                                  if (picked != null) {
-                                    setModalState(() {
-                                      startDate = picked;
-                                      if (dueDate != null &&
-                                          dueDate!.isBefore(picked)) {
-                                        dueDate = picked;
+                                // Due date (clickable value opens calendar)
+                                _DetailFieldRow(
+                                  label: 'Due date',
+                                  child: InkWell(
+                                    onTap: () async {
+                                      final picked = await showDatePicker(
+                                        context: ctx,
+                                        initialDate: dueDate ??
+                                            startDate ??
+                                            DateTime.now(),
+                                        firstDate: startDate ?? DateTime(2020),
+                                        lastDate: DateTime(2035),
+                                      );
+                                      if (picked != null) {
+                                        setModalState(() {
+                                          dueDate = picked;
+                                          validationError = null;
+                                        });
                                       }
-                                      validationError = null;
-                                    });
-                                  }
-                                },
-                                borderRadius: BorderRadius.circular(5),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 10, vertical: 7),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.surface,
+                                    },
                                     borderRadius: BorderRadius.circular(5),
-                                    border: Border.all(color: AppColors.border),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(Icons.calendar_today_outlined,
-                                          size: 13.5,
-                                          color: AppColors.textSecondary),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        startDate == null
-                                            ? 'None'
-                                            : formatDateWithYear(startDate!),
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w500,
-                                          color: startDate == null
-                                              ? AppColors.textMuted
-                                              : AppColors.textPrimary,
-                                        ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 4, vertical: 3),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.calendar_today_outlined,
+                                              size: 13.5,
+                                              color: AppColors.textSecondary),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            dueDate == null
+                                                ? 'None'
+                                                : formatDateWithYear(dueDate!),
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w500,
+                                              color: dueDate == null
+                                                  ? AppColors.textMuted
+                                                  : AppColors.textPrimary,
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                    ],
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
+                                const SizedBox(height: 12),
 
-                            // Reporter
-                            _DetailFieldRow(
-                              label: 'Reporter',
-                              child: Row(
-                                children: [
-                                  CircleAvatar(
-                                    radius: 12,
-                                    backgroundColor: AppColors.primarySoft,
-                                    child: Text(
-                                      currentUser.initials,
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.primary,
+                                // Start date (clickable value opens calendar)
+                                _DetailFieldRow(
+                                  label: 'Start date',
+                                  child: InkWell(
+                                    onTap: () async {
+                                      final picked = await showDatePicker(
+                                        context: ctx,
+                                        initialDate:
+                                            startDate ?? DateTime.now(),
+                                        firstDate: DateTime(2020),
+                                        lastDate: DateTime(2035),
+                                      );
+                                      if (picked != null) {
+                                        setModalState(() {
+                                          startDate = picked;
+                                          if (dueDate != null &&
+                                              dueDate!.isBefore(picked)) {
+                                            dueDate = picked;
+                                          }
+                                          validationError = null;
+                                        });
+                                      }
+                                    },
+                                    borderRadius: BorderRadius.circular(5),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 4, vertical: 3),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.calendar_today_outlined,
+                                              size: 13.5,
+                                              color: AppColors.textSecondary),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            startDate == null
+                                                ? 'None'
+                                                : formatDateWithYear(
+                                                    startDate!),
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: startDate != null
+                                                  ? FontWeight.w500
+                                                  : FontWeight.w400,
+                                              color: startDate == null
+                                                  ? AppColors.textMuted
+                                                  : AppColors.textPrimary,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      currentUser.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w500,
-                                        color: AppColors.textPrimary,
-                                      ),
+                                ),
+                                const SizedBox(height: 12),
+
+                                // Reporter
+                                _DetailFieldRow(
+                                  label: 'Reporter',
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 4, vertical: 3),
+                                    child: Row(
+                                      children: [
+                                        CircleAvatar(
+                                          radius: 11,
+                                          backgroundColor:
+                                              AppColors.primarySoft,
+                                          child: Text(
+                                            currentUser.initials,
+                                            style: TextStyle(
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppColors.primary,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 7),
+                                        Expanded(
+                                          child: Text(
+                                            currentUser.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w500,
+                                              color: AppColors.textPrimary,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
-                                ],
-                              ),
-                            ),
-                          ],
+                                ),
+                              ],
+                            );
+                          },
                         ),
                       ),
                     ],
@@ -617,7 +1051,7 @@ Future<void> showCreateTaskModal({
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          proj.code,
+                          proj?.code ?? 'Unassigned',
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
@@ -729,16 +1163,26 @@ Future<void> showCreateTaskModal({
   );
 
   if (created == true) {
-    final desc = descCtrl.text.trim();
+    final plain = descQuillCtrl.document.toPlainText().trim();
+    final ops = descQuillCtrl.document.toDelta().toJson();
+    final hasRichFormatting = ops.any((op) =>
+        op is Map &&
+        op['attributes'] is Map &&
+        (op['attributes'] as Map).isNotEmpty);
+    final desc = plain.isEmpty
+        ? null
+        : (hasRichFormatting ? jsonEncode(ops) : plain);
     final assigneeList = selectedAssignees.toList();
+    if (subtaskCtrl.text.trim().isNotEmpty) {
+      pendingSubtasks.add(subtaskCtrl.text.trim());
+    }
     onCreateTask(
       title: titleCtrl.text.trim(),
-      description: desc.isEmpty ? null : desc,
-      projectCode: selectedProjectCode,
-      assignee: assigneeList.isNotEmpty
-          ? assigneeList.first.name
-          : currentUser.name,
+      description: desc,
+      projectCode: selectedProjectCode ?? '',
+      assignee: assigneeList.isNotEmpty ? assigneeList.first.name : '',
       assignees: assigneeList,
+      subtaskTitles: List<String>.from(pendingSubtasks),
       priority: selectedPriority,
       status: selectedStatus,
       siteId: selectedSiteId,
@@ -749,7 +1193,10 @@ Future<void> showCreateTaskModal({
   }
 
   titleCtrl.dispose();
-  descCtrl.dispose();
+  descQuillCtrl.dispose();
+  descFocusNode.dispose();
+  descScrollCtrl.dispose();
+  subtaskCtrl.dispose();
 }
 
 class _DetailFieldRow extends StatelessWidget {
@@ -764,16 +1211,19 @@ class _DetailFieldRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
           width: 82,
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w500,
-              color: AppColors.textSecondary,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textSecondary,
+              ),
             ),
           ),
         ),

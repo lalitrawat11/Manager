@@ -168,9 +168,13 @@ Future<void> showCreateSiteDialog({
                       width: 140,
                       child: TextField(
                         controller: codeCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'Site Code',
-                          hintText: 'SITE-01',
+                        readOnly: true,
+                        enabled: false,
+                        decoration: InputDecoration(
+                          labelText: 'Code',
+                          hintText: 'SITE-101',
+                          filled: true,
+                          fillColor: AppColors.surfaceSubtle,
                         ),
                       ),
                     ),
@@ -661,27 +665,76 @@ class _SitesListViewState extends State<SitesListView> {
                   ),
                 ),
               ),
-              SizedBox(
-                width: 148,
-                child: DropdownButtonFormField<String>(
-                  initialValue: projectCodes.contains(_projectFilter)
+              PopupMenuButton<String>(
+                tooltip: 'Filter by project',
+                onSelected: (v) => setState(() => _projectFilter = v),
+                itemBuilder: (_) {
+                  final current = projectCodes.contains(_projectFilter)
                       ? _projectFilter
-                      : 'ALL',
-                  isDense: true,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    contentPadding:
-                        EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                      : 'ALL';
+                  return projectCodes
+                      .map(
+                        (c) => PopupMenuItem<String>(
+                          value: c,
+                          height: 36,
+                          child: Row(
+                            children: [
+                              if (c == current)
+                                Icon(Icons.check_rounded,
+                                    size: 15, color: AppColors.primary)
+                              else
+                                const SizedBox(width: 15),
+                              const SizedBox(width: 8),
+                              Text(
+                                c == 'ALL' ? 'All Projects' : c,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: c == current
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                  color: c == current
+                                      ? AppColors.primary
+                                      : AppColors.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                      .toList();
+                },
+                child: Container(
+                  width: 148,
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(5),
+                    border: Border.all(color: AppColors.border),
                   ),
-                  items: projectCodes
-                      .map((c) => DropdownMenuItem(
-                            value: c,
-                            child: Text(c == 'ALL' ? 'All Projects' : c),
-                          ))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) setState(() => _projectFilter = v);
-                  },
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          (projectCodes.contains(_projectFilter)
+                                      ? _projectFilter
+                                      : 'ALL') ==
+                                  'ALL'
+                              ? 'All Projects'
+                              : _projectFilter,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                      Icon(Icons.arrow_drop_down_rounded,
+                          size: 18, color: AppColors.textSecondary),
+                    ],
+                  ),
                 ),
               ),
               Text(

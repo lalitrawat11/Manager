@@ -732,8 +732,8 @@ class _HomePanelState extends State<HomePanel> {
               final cards = [
                 _SummaryStatCard(
                   icon: Icons.check_circle_outline_rounded,
-                  title: '$completedRecent completed',
-                  subtitle: 'in the last $_windowDays days',
+                  title: '$completedRecent Completed',
+                  subtitle: 'In the last $_windowDays days',
                   onTap: () => widget.onOpenTasksFiltered(
                     projectCode:
                         _projectFilter == 'ALL' ? null : _projectFilter,
@@ -744,8 +744,8 @@ class _HomePanelState extends State<HomePanel> {
                 ),
                 _SummaryStatCard(
                   icon: Icons.edit_note_rounded,
-                  title: '$updatedRecent updated',
-                  subtitle: 'in the last $_windowDays days',
+                  title: '$updatedRecent Updated',
+                  subtitle: 'In the last $_windowDays days',
                   onTap: () => widget.onOpenTasksFiltered(
                     projectCode:
                         _projectFilter == 'ALL' ? null : _projectFilter,
@@ -755,8 +755,8 @@ class _HomePanelState extends State<HomePanel> {
                 ),
                 _SummaryStatCard(
                   icon: Icons.add_box_outlined,
-                  title: '$createdRecent created',
-                  subtitle: 'in the last $_windowDays days',
+                  title: '$createdRecent Created',
+                  subtitle: 'In the last $_windowDays days',
                   onTap: () => widget.onOpenTasksFiltered(
                     projectCode:
                         _projectFilter == 'ALL' ? null : _projectFilter,
@@ -766,8 +766,8 @@ class _HomePanelState extends State<HomePanel> {
                 ),
                 _SummaryStatCard(
                   icon: Icons.calendar_today_outlined,
-                  title: '$dueSoon due soon',
-                  subtitle: 'in the next $_windowDays days',
+                  title: '$dueSoon Due soon',
+                  subtitle: 'In the next $_windowDays days',
                   onTap: () => widget.onOpenTasksFiltered(
                     projectCode:
                         _projectFilter == 'ALL' ? null : _projectFilter,
@@ -1641,7 +1641,7 @@ class _SummaryStatCard extends StatelessWidget {
 class _SummaryCardShell extends StatelessWidget {
   const _SummaryCardShell({
     required this.title,
-    required this.subtitle,
+    this.subtitle = '',
     required this.child,
     this.linkLabel,
     this.onLinkTap,
@@ -1668,34 +1668,32 @@ class _SummaryCardShell extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Wrap(
-            spacing: 6,
+          Row(
             children: [
-              Text(
-                subtitle,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: AppColors.textSecondary,
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
               ),
               if (linkLabel != null && onLinkTap != null)
                 InkWell(
                   onTap: onLinkTap,
-                  child: Text(
-                    linkLabel!,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.primary,
+                  borderRadius: BorderRadius.circular(4),
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                    child: Text(
+                      linkLabel!,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary,
+                      ),
                     ),
                   ),
                 ),

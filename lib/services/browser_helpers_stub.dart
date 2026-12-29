@@ -38,12 +38,24 @@ bool openBytesInBrowser(Uint8List bytes, String fileName, String mimeType) {
   return false;
 }
 
-/// Saves bytes to a local temporary file on non-web platforms and returns its path.
+bool downloadBytesInBrowser(Uint8List bytes, String fileName, String mimeType) {
+  return false;
+}
+
+/// Saves bytes to a local file on non-web platforms and returns its path.
+/// On Android, tries the public Downloads folder first and falls back to app temp.
 String? saveBytesToLocalFile(Uint8List bytes, String fileName) {
+  final safeName = fileName.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
   try {
-    final safeName = fileName.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
-    final f = File(
-        '${Directory.systemTemp.path}/workops_${DateTime.now().millisecondsSinceEpoch}_$safeName');
+    final downloads = Directory('/storage/emulated/0/Download');
+    if (downloads.existsSync()) {
+      final f = File('${downloads.path}/$safeName');
+      f.writeAsBytesSync(bytes, flush: true);
+      return f.path;
+    }
+  } catch (_) {}
+  try {
+    final f = File('${Directory.systemTemp.path}/$safeName');
     f.writeAsBytesSync(bytes, flush: true);
     return f.path;
   } catch (_) {

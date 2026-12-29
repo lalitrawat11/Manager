@@ -51,12 +51,15 @@ class _ProjectsListViewState extends State<ProjectsListView> {
 
   String _nextProjectCodePreview() {
     var maxNum = 100;
+    final reg = RegExp(r'^PRO-(\d+)$');
     for (final p in widget.projects) {
-      final digits = p.code.replaceAll(RegExp(r'[^0-9]'), '');
-      final n = int.tryParse(digits) ?? 0;
-      if (n > maxNum) maxNum = n;
+      final m = reg.firstMatch(p.code.trim().toUpperCase());
+      if (m != null) {
+        final n = int.tryParse(m.group(1)!) ?? 0;
+        if (n > maxNum) maxNum = n;
+      }
     }
-    return '${maxNum + 1}';
+    return 'PRO-${maxNum + 1}';
   }
 
   Future<void> _showCreateProjectDialog() async {
@@ -738,6 +741,7 @@ class ProjectDetailPage extends StatefulWidget {
     required String projectCode,
     required String assignee,
     List<TeamMember> assignees,
+    List<String> subtaskTitles,
     required TaskPriority priority,
     required TaskStatus status,
     String? siteId,

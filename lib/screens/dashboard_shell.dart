@@ -666,13 +666,13 @@ class _DashboardShellState extends State<DashboardShell> {
     );
     setState(() => _sites = [site, ..._sites]);
     if (_isLiveApi) {
-      final generatedCode = (code != null && code.trim().isNotEmpty)
-          ? code.trim()
-          : 'SITE-${DateTime.now().millisecondsSinceEpoch % 100000}';
+      final providedCode = (code != null && code.trim().isNotEmpty)
+          ? code.trim().toUpperCase()
+          : '';
       widget.apiClient!
           .createSite({
             'project_id': proj.id,
-            'site_code': generatedCode,
+            'site_code': providedCode,
             'site_name': name,
             'address': address,
             'city': city,
@@ -1224,6 +1224,52 @@ class _DashboardShellState extends State<DashboardShell> {
     }
   }
 
+  void _updateTaskDescription(WorkTask task, String newDescription) {
+    final prevVersion = task.version;
+    setState(() {
+      task.description = newDescription;
+      task.updatedAt = DateTime.now();
+      task.version += 1;
+    });
+    if (_isLiveApi) {
+      widget.apiClient!.patchTask(task.id, {
+        'description': newDescription,
+        'version': prevVersion,
+      }).catchError((e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Failed to update description: $e')));
+        }
+        return <String, dynamic>{};
+      });
+    }
+  }
+
+  void _updateTaskProject(WorkTask task, ProjectItem? project) {
+    final prevVersion = task.version;
+    setState(() {
+      task.projectId = project?.id ?? '';
+      task.projectCode = project?.code ?? '';
+      task.projectName = project?.name ?? 'Unassigned';
+      task.siteId = null;
+      task.siteName = null;
+      task.updatedAt = DateTime.now();
+      task.version += 1;
+    });
+    if (_isLiveApi) {
+      widget.apiClient!.patchTask(task.id, {
+        'project_id': project?.id ?? '',
+        'version': prevVersion,
+      }).catchError((e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Failed to update project: $e')));
+        }
+        return <String, dynamic>{};
+      });
+    }
+  }
+
   void _updateTaskStatus(WorkTask task, TaskStatus status) {
     setState(() {
       task.status = status;
@@ -1484,6 +1530,7 @@ class _DashboardShellState extends State<DashboardShell> {
     required String projectCode,
     required String assignee,
     List<TeamMember> assignees = const [],
+    List<String> subtaskTitles = const [],
     required TaskPriority priority,
     required TaskStatus status,
     String? siteId,
@@ -1492,40 +1539,53 @@ class _DashboardShellState extends State<DashboardShell> {
     DateTime? dueDate,
   }) {
     final now = DateTime.now();
-    final proj = _projects.firstWhere(
-      (p) => p.code == projectCode,
-      orElse: () => _projects.first,
-    );
+    final ProjectItem? proj = projectCode.trim().isEmpty
+        ? null
+        : _projects.where((p) => p.code == projectCode).firstOrNull;
     final site = siteId == null
         ? null
         : _sites.where((s) => s.id == siteId).firstOrNull;
-    final resolvedAssignees = assignees.isNotEmpty
-        ? assignees
-        : [
-            kWorkspaceMembers.firstWhere(
-              (m) => m.name == assignee,
-              orElse: () => _currentUser,
-            ),
-          ];
-    final owner = resolvedAssignees.first;
+    final List<TeamMember> resolvedAssignees;
+    if (assignees.isNotEmpty) {
+      resolvedAssignees = assignees;
+    } else if (assignee.trim().isNotEmpty) {
+      final matched = kWorkspaceMembers
+          .where((m) => m.name == assignee)
+          .firstOrNull;
+      resolvedAssignees = matched != null ? [matched] : const <TeamMember>[];
+    } else {
+      resolvedAssignees = const <TeamMember>[];
+    }
+    final ownerName = resolvedAssignees.isNotEmpty
+        ? resolvedAssignees.first.name
+        : 'Unassigned';
     final effectiveDue = dueDate ?? now.add(const Duration(days: 3));
     final trimmedDesc = description?.trim();
+    var maxTaskNum = 100;
+    final taskCodeReg = RegExp(r'^TASK-(\d+)$');
+    for (final t in _tasks) {
+      final m = taskCodeReg.firstMatch(t.code.trim().toUpperCase());
+      if (m != null) {
+        final n = int.tryParse(m.group(1)!) ?? 0;
+        if (n > maxTaskNum) maxTaskNum = n;
+      }
+    }
+    final defaultDesc = site != null && proj != null
+        ? 'Site task for ${site.name} under ${proj.name}.'
+        : (proj != null ? 'In-house task under ${proj.name}.' : '');
     final newTask = WorkTask(
       id: 'new-${now.microsecondsSinceEpoch}',
-      code: '${proj.code}-${101 + _tasks.length}',
-      projectId: proj.id,
-      projectCode: proj.code,
-      projectName: proj.name,
+      code: 'TASK-${maxTaskNum + 1}',
+      projectId: proj?.id ?? '',
+      projectCode: proj?.code ?? '',
+      projectName: proj?.name ?? 'Unassigned',
       siteId: site?.id,
       siteName: site?.name,
       parentTaskId: parentTaskId,
       title: title,
-      description: (trimmedDesc != null && trimmedDesc.isNotEmpty)
-          ? trimmedDesc
-          : (site != null
-              ? 'Site task for ${site.name} under ${proj.name}.'
-              : 'In-house task under ${proj.name}.'),
-      assignee: owner.name,
+      description:
+          (trimmedDesc != null && trimmedDesc.isNotEmpty) ? trimmedDesc : defaultDesc,
+      assignee: ownerName,
       assignedBy: _currentUser.name,
       status: status,
       priority: priority,
@@ -1537,7 +1597,33 @@ class _DashboardShellState extends State<DashboardShell> {
       version: 1,
       collaborators: resolvedAssignees,
     );
-    setState(() => _tasks = [newTask, ..._tasks]);
+    final localSubtasks = [
+      for (var i = 0; i < subtaskTitles.length; i++)
+        WorkTask(
+          id: 'new-sub-${now.microsecondsSinceEpoch}-$i',
+          code: 'TASK-${maxTaskNum + 2 + i}',
+          projectId: proj?.id ?? '',
+          projectCode: proj?.code ?? '',
+          projectName: proj?.name ?? 'Unassigned',
+          siteId: site?.id,
+          siteName: site?.name,
+          parentTaskId: newTask.id,
+          title: subtaskTitles[i],
+          description: '',
+          assignee: ownerName,
+          assignedBy: _currentUser.name,
+          status: TaskStatus.todo,
+          priority: priority,
+          elapsedMinutes: 0,
+          createdAt: now,
+          updatedAt: now,
+          startDate: startDate,
+          dueDate: effectiveDue,
+          version: 1,
+          collaborators: resolvedAssignees,
+        ),
+    ];
+    setState(() => _tasks = [newTask, ...localSubtasks, ..._tasks]);
     if (_isLiveApi) {
       final assigneeIds = resolvedAssignees
           .map((m) => m.employeeId)
@@ -1545,10 +1631,10 @@ class _DashboardShellState extends State<DashboardShell> {
           .toList();
       widget.apiClient!
           .createTask({
-            'project_id': proj.id,
+            if (proj != null) 'project_id': proj.id,
             if (site != null) 'site_id': site.id,
             if (parentTaskId != null) 'parent_task_id': parentTaskId,
-            'task_code': newTask.code,
+            'task_code': '',
             'title': title,
             'description': newTask.description,
             'priority': _toApiPriority(priority),
@@ -1557,7 +1643,27 @@ class _DashboardShellState extends State<DashboardShell> {
             'due_date': _formatIsoDate(effectiveDue),
             if (assigneeIds.isNotEmpty) 'assignee_ids': assigneeIds,
           })
-          .then((_) => _loadFromServer())
+          .then((created) async {
+            final createdId = created['task_id'] as String?;
+            if (createdId != null && subtaskTitles.isNotEmpty) {
+              for (final subTitle in subtaskTitles) {
+                await widget.apiClient!.createTask({
+                  if (proj != null) 'project_id': proj.id,
+                  if (site != null) 'site_id': site.id,
+                  'parent_task_id': createdId,
+                  'task_code': '',
+                  'title': subTitle,
+                  'description': '',
+                  'priority': _toApiPriority(priority),
+                  'task_status': 'open',
+                  if (startDate != null) 'start_date': _formatIsoDate(startDate),
+                  'due_date': _formatIsoDate(effectiveDue),
+                  if (assigneeIds.isNotEmpty) 'assignee_ids': assigneeIds,
+                });
+              }
+            }
+            await _loadFromServer();
+          })
           .catchError((e) {
         if (mounted) {
           ScaffoldMessenger.of(context)
@@ -1605,6 +1711,7 @@ class _DashboardShellState extends State<DashboardShell> {
                   required projectCode,
                   required assignee,
                   assignees = const [],
+                  subtaskTitles = const [],
                   required priority,
                   required status,
                   siteId,
@@ -1618,6 +1725,7 @@ class _DashboardShellState extends State<DashboardShell> {
                     projectCode: projectCode,
                     assignee: assignee,
                     assignees: assignees,
+                    subtaskTitles: subtaskTitles,
                     priority: priority,
                     status: status,
                     siteId: siteId,
@@ -1875,6 +1983,15 @@ class _DashboardShellState extends State<DashboardShell> {
                       _updateTaskElapsedMinutes(task, mins);
                       setModalState(() {});
                     },
+                    onDescriptionChanged: (desc) {
+                      _updateTaskDescription(task, desc);
+                      setModalState(() {});
+                    },
+                    projects: _projects,
+                    onProjectChanged: (proj) {
+                      _updateTaskProject(task, proj);
+                      setModalState(() {});
+                    },
                     onOpenAttachment: _openAttachment,
                     subtasks: _tasks
                         .where((sub) => sub.parentTaskId == task.id)
@@ -1883,6 +2000,22 @@ class _DashboardShellState extends State<DashboardShell> {
                       Navigator.of(ctx).pop();
                       _openTaskPage(sub, isDesktop: true);
                     },
+                    onCreateSubtask: _currentRole.canManageProjectsAndSites
+                        ? (title) {
+                            _createTask(
+                              title: title,
+                              projectCode: task.projectCode,
+                              assignee: _currentUser.name,
+                              assignees: [_currentUser],
+                              priority: TaskPriority.medium,
+                              status: TaskStatus.todo,
+                              siteId: task.siteId,
+                              parentTaskId: task.id,
+                              dueDate: task.dueDate,
+                            );
+                            setModalState(() {});
+                          }
+                        : null,
                   ),
                 ),
               );
@@ -1953,7 +2086,36 @@ class _DashboardShellState extends State<DashboardShell> {
                   _updateTaskElapsedMinutes(task, mins);
                   setPageState(() {});
                 },
+                onDescriptionChanged: (desc) {
+                  _updateTaskDescription(task, desc);
+                  setPageState(() {});
+                },
+                projects: _projects,
+                onProjectChanged: (proj) {
+                  _updateTaskProject(task, proj);
+                  setPageState(() {});
+                },
                 onOpenAttachment: _openAttachment,
+                subtasks: _tasks
+                    .where((sub) => sub.parentTaskId == task.id)
+                    .toList(),
+                onOpenSubtask: (sub) => _openTaskPage(sub, isDesktop: false),
+                onCreateSubtask: _currentRole.canManageProjectsAndSites
+                    ? (title) {
+                        _createTask(
+                          title: title,
+                          projectCode: task.projectCode,
+                          assignee: _currentUser.name,
+                          assignees: [_currentUser],
+                          priority: TaskPriority.medium,
+                          status: TaskStatus.todo,
+                          siteId: task.siteId,
+                          parentTaskId: task.id,
+                          dueDate: task.dueDate,
+                        );
+                        setPageState(() {});
+                      }
+                    : null,
               ),
             ),
           ),
@@ -2275,6 +2437,9 @@ class _DashboardShellState extends State<DashboardShell> {
         onDeleteComment: (id) => _deleteComment(t, id),
         onDueDateChanged: (d) => _updateTaskDueDate(t, d),
         onElapsedMinutesChanged: (mins) => _updateTaskElapsedMinutes(t, mins),
+        onDescriptionChanged: (desc) => _updateTaskDescription(t, desc),
+        projects: _projects,
+        onProjectChanged: (proj) => _updateTaskProject(t, proj),
         onOpenAttachment: _openAttachment,
         subtasks: _tasks.where((sub) => sub.parentTaskId == t.id).toList(),
         onOpenSubtask: (sub) => _openTaskPage(sub, isDesktop: true),
@@ -2764,7 +2929,7 @@ class _UserLoginMenu extends StatelessWidget {
     final isDark = appThemeMode.value == ThemeMode.dark;
     return PopupMenuButton<String>(
       tooltip: '${currentUser.name} · ${currentRole.label}',
-      offset: const Offset(0, 42),
+      offset: const Offset(0, 6),
       onSelected: (value) {
         if (value == '__profile__') {
           onViewProfile?.call();

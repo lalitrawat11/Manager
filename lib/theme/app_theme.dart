@@ -187,6 +187,7 @@ class AppTheme {
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(
+        position: PopupMenuPosition.under,
         color: AppColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(5),
@@ -229,7 +230,10 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(5),
-          borderSide: BorderSide(color: AppColors.primary, width: 1.5),
+          borderSide: BorderSide(
+            color: AppColors.primary.withValues(alpha: 0.55),
+            width: 1.2,
+          ),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
